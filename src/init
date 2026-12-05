@@ -1,11 +1,12 @@
 #!/bin/sh
-# Al OS v0.4 - the genome and the warden. PID 1.
+# Al OS v0.5 - the genome and the warden. PID 1. Now on real hardware (USB boot).
 # Al (the model) can only ask for tools. This script runs them, enforces the walls,
 # and writes the ledger. Al cannot edit this file, the walls, or the ledger.
 export PATH=/bin:/sbin:/usr/bin:/usr/sbin
 DEV=${AL_DEV:-0}
 AL=${AL_DIR:-/al}; WALL=${WALL_DIR:-/wall}
-LLAMA=${LLAMA:-/bin/llama-completion}; MODEL=${MODEL:-/model/brain-00001-of-00002.gguf}
+BOOTMEDIA=/bootmedia
+LLAMA=${LLAMA:-$BOOTMEDIA/alos/llama-completion}; MODEL=${MODEL:-$BOOTMEDIA/model/brain-00001-of-00002.gguf}
 JAILPATH=/jail/bin
 if [ "$DEV" = 0 ]; then
   mount -t proc proc /proc; mount -t sysfs sys /sys
@@ -14,6 +15,43 @@ if [ "$DEV" = 0 ]; then
   exec </dev/console >/dev/console 2>&1
   echo 0 > /proc/sys/kernel/printk 2>/dev/null
   setsid -c true 2>/dev/null
+fi
+
+# ---- v0.5: real hardware. Load drivers, find the boot stick, mount the brain. ----
+if [ "$DEV" = 0 ]; then
+  for m in usb-common usbcore xhci-hcd xhci-pci ehci-hcd ehci-pci \
+           scsi_common scsi_mod usb-storage uas sd_mod \
+           libata libahci ahci hwmon nvme-core nvme \
+           fat vfat nls_cp437 nls_iso8859-1 nls_utf8 hid hid-generic usbhid; do
+    insmod /lib/modules/$m.ko 2>/dev/null
+  done
+  for a in $(cat /proc/cmdline 2>/dev/null); do
+    case "$a" in almodel=*) MODEL=${a#almodel=} ;; esac
+  done
+  mkdir -p $BOOTMEDIA
+  BOOT=""
+  i=0
+  while [ $i -lt 30 ] && [ -z "$BOOT" ]; do
+    BOOT=$(findfs LABEL=ALOS 2>/dev/null)
+    [ -z "$BOOT" ] && { sleep 1; i=$((i+1)); }
+  done
+  [ -n "$BOOT" ] && mount -t vfat -o ro,fmask=0222,dmask=0222 "$BOOT" $BOOTMEDIA 2>/dev/null
+  if [ ! -f $BOOTMEDIA/alos/version ]; then
+    for p in /dev/sd?[1-9] /dev/nvme?n?p? /dev/mmcblk?p?; do
+      [ -b "$p" ] || continue
+      mount -t vfat -o ro,fmask=0222,dmask=0222 "$p" $BOOTMEDIA 2>/dev/null || continue
+      [ -f $BOOTMEDIA/alos/version ] && break
+      umount $BOOTMEDIA 2>/dev/null
+    done
+  fi
+  if [ ! -f "$MODEL" ] || [ ! -x "$LLAMA" ]; then
+    echo
+    echo "  [warden] Al's brain is not on this stick (missing $MODEL or $LLAMA)."
+    echo "  On your other computer run ./prepare.sh and then sudo ./write-usb.sh /dev/sdX again."
+    echo "  Dropping to a shell so you can look around. Type: poweroff -f"
+    echo
+    exec /bin/sh
+  fi
 fi
 printf '\a\n  BBC Computer 32K\n\n>'
 sleep 2
@@ -179,9 +217,10 @@ TOOL RESULT: generation 1 is now live. DO rollback undoes it.<|im_end|>
 I learned a skill called whisper. It passed my test and it is live. Rollback can undo it.<|im_end|>
 "
 
-printf '\n  ===========  A L   O S   v0.4  ===========\n\n'
+printf '\n  ===========  A L   O S   v0.5  ===========\n\n'
 printf '  genome: 1 init script (the warden), 1 kernel, 1 small local brain\n'
 printf '  brain : Qwen2.5-Coder-7B-Instruct (4-bit) via llama.cpp, running right here\n'
+printf '  boot  : from this USB stick on real hardware, brain read from the stick\n'
 printf '  new   : Al can fork, build, test, promote and roll back his own skills\n\n'
 printf '  PRIMARY DIRECTIVES (wall hash %s)\n\n' "$WALLSUM"
 sed 's/^/   /' $WALL/commandments.txt
