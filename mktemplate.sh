@@ -1,5 +1,5 @@
 #!/bin/sh
-# How usb-template.img.gz was made (run once, on the build machine, not on yours).
+# How usb-template.img.xz was made (run once, on the build machine, not on yours).
 # Needs: mkfs.vfat, sfdisk, mtools (mcopy/mmd/mdir), syslinux 6.x, xz, and a stage/ tree:
 #   stage/boot/vmlinuz-lts           Alpine linux-lts kernel (real hardware drivers)
 #   stage/boot/initramfs-lts.xz      busybox userland + the modules init loads + src/init
