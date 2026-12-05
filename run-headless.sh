@@ -1,5 +1,5 @@
 #!/bin/sh
-# Al OS v0.2 - boot inside your terminal (ctrl-a x quits QEMU).
+# Al OS v0.3 - boot inside your terminal (ctrl-a x quits QEMU).
 cd "$(dirname "$0")"
 sh ./prepare.sh || exit 1
 ACCEL=tcg
