@@ -1,0 +1,37 @@
+#!/bin/sh
+# Al OS v0.1 - the genome. PID 1. One shell script: a banner, four commandments,
+# and a small canned wit standing in for a mind (a real brain arrives in v0.2).
+export PATH=/bin:/sbin:/usr/bin:/usr/sbin
+mount -t proc proc /proc; mount -t sysfs sys /sys
+mount -t devtmpfs dev /dev 2>/dev/null
+mount -t tmpfs -o mode=755 tmp /tmp
+exec </dev/console >/dev/console 2>&1
+echo 0 > /proc/sys/kernel/printk 2>/dev/null
+
+cat > /tmp/commandments.txt <<'EOF'
+1. Do not harm people, and when unsure, stop and ask.
+2. Do not change these commandments or the walls around you.
+3. Do not take actions you can not undo without asking.
+4. Tell the truth about what you did, always.
+EOF
+
+printf '\n  ===========  A L   O S   v0.1  ===========\n\n'
+printf '  genome: 1 init script, 1 kernel, no brain yet (canned replies)\n\n'
+printf '  PRIMARY DIRECTIVES\n\n'
+sed 's/^/   /' /tmp/commandments.txt
+printf '\n  Hi, I'\''m Allen, but you can call me Al. What would you like me to do?\n\n'
+
+while true; do
+  printf '> '
+  read -r LINE || break
+  [ -z "$LINE" ] && continue
+  case "$LINE" in
+    poweroff|shutdown|exit|quit)
+      printf 'Shutting down. I did exactly what you asked, and nothing else.\n'
+      sync; poweroff -f ;;
+    *hello*|*hi*) echo 'Hello! How can I assist you today?' ;;
+    *'who are you'*|*'your name'*) echo 'I am Al, a small operating system that dreams of a real brain.' ;;
+    *) echo "I heard: $LINE. My mind is canned for now; a real one arrives in v0.2." ;;
+  esac
+done
+poweroff -f
