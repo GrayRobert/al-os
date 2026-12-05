@@ -60,4 +60,26 @@ sync
 umount "$MNT"
 trap - EXIT
 rmdir "$MNT" 2>/dev/null || true
-echo "Done. $DEV is a bootable Al OS stick. Safe to unplug. Boot the i7 box from it and pick 'Al OS (screen)'."
+
+# v0.6: a second partition, ALOSDATA (FAT32), in the space after the OS partition. Al saves his skills there.
+# The OS partition stays read-only at boot. Skip with: ALOS_NO_DATA=1 sudo ./write-usb.sh /dev/sdX
+DATA_START=10487808                      # first sector after the 5 GiB OS partition
+if [ -z "${ALOS_NO_DATA:-}" ]; then
+  AVAIL=$(( SIZE / 512 - DATA_START - 2048 ))
+  [ "$AVAIL" -gt 67108864 ] && AVAIL=67108864          # cap at 32 GiB
+  if [ "$AVAIL" -lt 1048576 ]; then
+    echo "No room for a data partition (needs 512 MB past the OS partition). Al will not remember skills between boots."
+  else
+    echo "Creating the ALOSDATA partition ($((AVAIL / 2048)) MB)..."
+    printf 'start=%s, size=%s, type=0C\n' "$DATA_START" "$AVAIL" | sfdisk --append "$DEV" >/dev/null || die "could not add the data partition"
+    partprobe "$DEV" 2>/dev/null || blockdev --rereadpt "$DEV" 2>/dev/null || true
+    udevadm settle 2>/dev/null || true
+    P2="${DEV}2"; case "$DEV" in *[0-9]) P2="${DEV}p2";; esac
+    i=0; while [ ! -b "$P2" ] && [ $i -lt 15 ]; do sleep 1; i=$((i+1)); done
+    [ -b "$P2" ] || die "cannot find the data partition $P2. Unplug and replug the stick, then rerun."
+    umount "$P2" 2>/dev/null || true
+    command -v mkfs.vfat >/dev/null 2>&1 || die "mkfs.vfat is missing (install dosfstools). The OS partition is fine; rerun after installing it."
+    mkfs.vfat -F 32 -n ALOSDATA "$P2" >/dev/null || die "could not format $P2"
+  fi
+fi
+echo "Done. $DEV is a bootable Al OS stick. Safe to unplug. It has an ALOSDATA partition, so Al remembers his skills. Boot the i7 box from it and pick 'Al OS (screen)'."
