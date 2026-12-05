@@ -1,29 +1,45 @@
-# Al OS v0.4 - a 7B brain for a real machine
+# Al OS v0.5 - boots from a USB stick on real hardware
 
-v0.3 gave Al tools and walls, but a 0.5B model could not use them (he wrote the wrong code and gave up).
-v0.4 swaps the brain for Qwen2.5-Coder-7B-Instruct (4-bit, Apache-2.0) and builds llama.cpp with AVX2
-for a modern i7. The tools, the four commandments and the hard walls are the same as v0.3.
+v0.4 gave Al a 7B brain, but only inside QEMU. v0.5 swaps the Alpine "virt" kernel for the
+Alpine "lts" kernel (real drivers: USB storage, NVMe, SATA, keyboard) and packages Al as a
+bootable USB stick. Same genome, same four commandments, same hard walls, same 7B brain.
 
-## Run it (on a Linux or Mac box with QEMU)
-1. Install QEMU (`sudo apt install qemu-system-x86` or `brew install qemu`), python3, curl.
-2. Make sure KVM works on Linux (`ls -l /dev/kvm`, be in the `kvm` group). Without it Al is far too slow.
-3. `./run.sh` (a window) or `./run-headless.sh` (your terminal, ctrl-a x quits).
-First run downloads the brain once (~4.7 GB, two files, resumable) into `brain/`, then packs it onto the image.
-Needs about 12 GB of free RAM (default VM size 11 GB; `AL_MEM=14000 ./run.sh` to change). Leave the VM no less than ~10 GB.
-Expect a few words per second on an i7 CPU, as a guess. That is untested.
+## Make a stick (on any Linux box)
+1. Unpack this folder. You need: an 8 GB or bigger USB stick, curl, xz, sudo.
+2. `./prepare.sh` - downloads the brain once (~4.7 GB, two files, resumable) into `brain/`.
+3. `sudo ./write-usb.sh /dev/sdX` - ERASES the stick, writes the OS, copies the brain onto it.
+   It shows the stick's model and size, refuses your system disk, and asks you to type the
+   device name before it writes anything.
+4. Boot the i7 box from the stick (boot menu key, or pick USB in the firmware).
+   Choose "Al OS (screen)". Both BIOS (syslinux menu) and UEFI (systemd-boot menu) work.
 
-## Hard walls (unchanged from v0.3, enforced by init, not by Al)
-12 tool actions per session (`!more` for 6 more), 6 steps per request, `!kill` read by init before Al sees input,
-3600 s session timer, no network card, skills run as user `nobody` with a 3 s CPU limit and a short command list,
-4 MB workspace, commandments on a read-only mount with a hash check before promote, a ledger (`!log`) written by init,
-and a fact check printed after every reply.
+## Try it in QEMU first, without rebooting
+`sudo ./run.sh /dev/sdX` (a window) or `sudo ./run-headless.sh /dev/sdX` (your terminal;
+pick the "serial console" menu entry). Needs qemu-system-x86_64 and KVM for usable speed.
+
+## What's on the stick
+One 5 GB FAT32 partition labelled ALOS: kernel + initramfs in /boot, syslinux (BIOS) and
+systemd-boot (UEFI) loaders, Al's static llama.cpp binary in /alos, the brain in /model.
+On boot, init loads the hardware drivers, finds the stick by its label, mounts it read-only
+and runs the brain straight from the stick (mmap, so the 4.7 GB is not copied into RAM).
+Nothing is written to the stick while Al runs; his workspace is still a 4 MB tmpfs, so every
+boot starts clean. The stick is safe to remove after poweroff.
 
 ## Verified vs untested
-Verified: the v0.3 logic and walls in QEMU with the 0.5B model (see v0.3 capture: walls held, the model failed the task).
-The v0.4 scripts pass shell syntax checks; the 7B download URLs and sizes were checked against Hugging Face.
-NOT verified: booting v0.4 with the 7B model (my build machine has 2 GB RAM and no KVM), the AVX2 binary inside the VM,
-the speed estimate, whether the 7B actually completes fork/build/test/promote, and the 11 GB memory default on your box.
+Verified here (in QEMU, both boot paths): BIOS (SeaBIOS + syslinux) and UEFI (OVMF +
+systemd-boot) both boot the stick to Al's prompt; all 25 driver modules load; the stick is
+found by label and mounted; !status and !kill work; clean poweroff. Verified natively:
+the warden logic with a real model (fork -> build -> test -> PASS -> warden fact check ->
+!status -> !kill), the same check v0.4 passed.
+NOT verified: real hardware (your box is the first real test), the 7B brain's speed and
+behaviour on real hardware (the QEMU test used a small stand-in brain; the 7B files were
+checked by size against Hugging Face, not booted), the on-screen console and keyboard on
+your specific box (the drivers load in QEMU, which is not proof for your hardware), and
+installing to the internal disk (USB only for now, on purpose: nothing gets wiped).
 
-## Not bare metal yet
-This runs inside QEMU on your machine. Booting directly from a USB stick would need a kernel with real hardware
-drivers (USB, NVMe, graphics). The Alpine "virt" kernel used here has none, so that is a later step.
+## Notes
+- The boot menu has a "serial console" entry for headless use.
+- With the 7B, expect roughly 6-8 GB RAM in use; your 16 GB is comfortable.
+- "Al's brain is not on this stick" means the stick was not written fully; rerun write-usb.sh.
+- mktemplate.sh documents how the boot image was built (Alpine linux-lts kernel, Ubuntu
+  syslinux + Debian systemd-boot loaders, mtools packing; no root needed). You do not run it.
