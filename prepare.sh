@@ -1,6 +1,6 @@
 #!/bin/sh
 # Works on Linux and stock macOS (needs only curl, wc, tr).
-# Fetches the boot image (if missing) and Al's brain (Qwen2.5-Coder-7B-Instruct, 4-bit, ~4.7 GB, Apache-2.0) once,
+# Fetches the boot image (if missing) and Al's language core (Qwen2.5-Coder-7B-Instruct, 4-bit, ~4.7 GB, Apache-2.0) once,
 # into ./brain. write-usb.sh copies it onto the stick. Nothing else leaves your machine.
 # The model ships as two files (each under the 4 GB FAT32 file limit). llama.cpp loads both.
 cd "$(dirname "$0")"
@@ -26,4 +26,4 @@ get() { # url-name stick-name size
 }
 get $F1 brain-00001-of-00002.gguf $S1
 get $F2 brain-00002-of-00002.gguf $S2
-echo "brain ready: $(sz brain/brain-00001-of-00002.gguf) + $(sz brain/brain-00002-of-00002.gguf) bytes"
+echo "language core ready: $(sz brain/brain-00001-of-00002.gguf) + $(sz brain/brain-00002-of-00002.gguf) bytes"
