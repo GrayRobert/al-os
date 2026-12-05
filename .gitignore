@@ -1,0 +1,6 @@
+brain.gguf
+brain.gguf.part
+.al-initrd.img
+vmlinuz-virt
+initramfs-al.cpio
+*.gguf
