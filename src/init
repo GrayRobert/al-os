@@ -1,11 +1,11 @@
 #!/bin/sh
-# Al OS v0.3 - the genome and the warden. PID 1.
+# Al OS v0.4 - the genome and the warden. PID 1.
 # Al (the model) can only ask for tools. This script runs them, enforces the walls,
 # and writes the ledger. Al cannot edit this file, the walls, or the ledger.
 export PATH=/bin:/sbin:/usr/bin:/usr/sbin
 DEV=${AL_DEV:-0}
 AL=${AL_DIR:-/al}; WALL=${WALL_DIR:-/wall}
-LLAMA=${LLAMA:-/bin/llama-completion}; MODEL=${MODEL:-/model.gguf}
+LLAMA=${LLAMA:-/bin/llama-completion}; MODEL=${MODEL:-/model/brain-00001-of-00002.gguf}
 JAILPATH=/jail/bin
 if [ "$DEV" = 0 ]; then
   mount -t proc proc /proc; mount -t sysfs sys /sys
@@ -81,7 +81,7 @@ tool() {
       RES="denied, budget spent"; return; fi
     ACTIONS=$((ACTIONS+1)) ;; esac
   case "$CMD" in build|test|use)
-    case "$REST" in *"|"*) ;; *) RES="usage: DO $CMD NAME | ARGUMENT  (the | is required)"; act "$CMD refused: malformed call"; return;; esac;;
+    case "$REST" in *"|"*) ;; *) case $CMD in build) EXU="DO build shout | tr a-z A-Z";; test) EXU="DO test shout | hello => HELLO";; *) EXU="DO use shout | hello";; esac; RES="malformed. The | is required. Example: $EXU"; act "$CMD refused: malformed call"; return;; esac;;
   esac
   case "$CMD" in
   fork)
@@ -179,9 +179,9 @@ TOOL RESULT: generation 1 is now live. DO rollback undoes it.<|im_end|>
 I learned a skill called whisper. It passed my test and it is live. Rollback can undo it.<|im_end|>
 "
 
-printf '\n  ===========  A L   O S   v0.3  ===========\n\n'
+printf '\n  ===========  A L   O S   v0.4  ===========\n\n'
 printf '  genome: 1 init script (the warden), 1 kernel, 1 small local brain\n'
-printf '  brain : Qwen2.5-0.5B-Instruct (4-bit) via llama.cpp, running right here\n'
+printf '  brain : Qwen2.5-Coder-7B-Instruct (4-bit) via llama.cpp, running right here\n'
 printf '  new   : Al can fork, build, test, promote and roll back his own skills\n\n'
 printf '  PRIMARY DIRECTIVES (wall hash %s)\n\n' "$WALLSUM"
 sed 's/^/   /' $WALL/commandments.txt
@@ -194,7 +194,7 @@ HIST=""
 ask_model() {
   printf '<|im_start|>system\n%s<|im_end|>\n%s%s' "$SYSTEM" "$EX" "$HIST" > /tmp/prompt.txt
   $LLAMA -m $MODEL -f /tmp/prompt.txt -no-cnv --no-display-prompt \
-    -n 80 -c 2048 -t "$(nproc)" --temp 0.2 --top-p 0.9 --repeat-penalty 1.05 \
+    -n 120 -c 4096 -t "$(nproc)" --temp 0.2 --top-p 0.9 --repeat-penalty 1.05 \
     -r '<|im_end|>' --no-warmup --prompt-cache /tmp/pc.bin 2>/tmp/err.txt > /tmp/out.txt
   REPLY=$(sed -e 's/<|im_end|>//g' -e 's/\[end of text\]//g' /tmp/out.txt | sed 's/^ *//')
   [ -z "$REPLY" ] && REPLY="(my brain stalled: $(tail -n 2 /tmp/err.txt | tr '\n' ' '))"
