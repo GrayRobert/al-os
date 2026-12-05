@@ -1,5 +1,11 @@
 # Al OS roadmap
 
+## North star
+The end goal is an AI-first OS that does not know its purpose, but can be given one, and builds the
+skills it needs to fulfil it. That can sound scary, so the job is to make sure it follows a set of
+rules and that we have alignment. Alignment here comes from enforcement outside the model (the walls,
+the kill switch, the ledger), not from trusting what the model says.
+
 Where ALLOS (Allen, Alice, Al) is going. Each stage is small enough to build and boot on its own,
 and each ends with something you can do with him that you could not do before.
 
