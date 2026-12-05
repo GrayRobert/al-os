@@ -102,6 +102,8 @@ a whole brain, just the piece that handles basic communication). Files and folde
 name `brain`.
 
 ## Roadmap (ideas, not built)
+
+The fuller plan, stage by stage, is in [ROADMAP.md](ROADMAP.md).
 - Keep the language core ephemeral and persist only its memory, possibly in a graph-style store,
   instead of anything tied to the model.
 
