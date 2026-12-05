@@ -1,22 +1,17 @@
 #!/bin/sh
-# Al OS v0.4 - boot in a QEMU window (type into it). Use ./run-headless.sh to stay in your terminal.
-# Needs: qemu, python3, curl, a CPU with AVX2 (any recent i7), and ~12 GB of free RAM.
-# Override memory with AL_MEM=14000 ./run.sh   (the 4.7 GB brain is held twice while unpacking).
+# Try Al OS v0.5 in QEMU without rebooting: boots the actual written stick in a window.
+# Usage: sudo ./run.sh /dev/sdX     (after write-usb.sh; KVM gives real speed, without it Al crawls)
+# AL_MEM=12288 is the default; lower it if your box has less free RAM.
 cd "$(dirname "$0")"
-sh ./prepare.sh || exit 1
-MODE=${1:-window}
+DEV=${1:?usage: sudo ./run.sh /dev/sdX}
 ACCEL=tcg; CPU=max
 case "$(uname -s)" in
   Darwin) ACCEL=hvf; CPU=host ;;
   Linux) if [ -w /dev/kvm ]; then ACCEL=kvm; CPU=host; fi
          grep -q avx2 /proc/cpuinfo || echo "warning: no AVX2 on this CPU, Al's llama.cpp build will crash" ;;
 esac
-[ "$ACCEL" = tcg ] && echo "warning: no hardware acceleration found, this will be extremely slow (add yourself to the kvm group)"
-if [ "$MODE" = headless ]; then
-  exec qemu-system-x86_64 -accel "$ACCEL" -cpu "$CPU" -smp "$(nproc 2>/dev/null || echo 4)" -m "${AL_MEM:-11264}" \
-    -kernel vmlinuz-virt -initrd .al-initrd.img \
-    -append "console=ttyS0 quiet rootfstype=ramfs" -nographic -nic none
-fi
-exec qemu-system-x86_64 -accel "$ACCEL" -cpu "$CPU" -smp "$(nproc 2>/dev/null || echo 4)" -m "${AL_MEM:-11264}" \
-  -kernel vmlinuz-virt -initrd .al-initrd.img \
-  -append "console=ttyS0 console=tty0 quiet rootfstype=ramfs" -nic none -serial none
+[ "$ACCEL" = tcg ] && echo "warning: no hardware acceleration, this will be extremely slow"
+exec qemu-system-x86_64 -accel "$ACCEL" -cpu "$CPU" -smp 4 -m "${AL_MEM:-12288}" \
+  -drive if=none,id=stick,file="$DEV",format=raw \
+  -device qemu-xhci -device usb-storage,drive=stick,bootindex=0 \
+  -nic none
