@@ -2,9 +2,12 @@ brain/
 *.gguf
 *.cpio
 usb-template*.img*
+usb-template.img.xz.sha256
 .al-initrd.img
 vmlinuz-*
 initramfs-*
 .syslinux-test.cfg
 .alos-test.conf
 .loader-test.conf
+build/
+stage/
