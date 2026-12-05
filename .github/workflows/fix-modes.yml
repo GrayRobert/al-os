@@ -1,0 +1,20 @@
+name: fix-modes
+# One-off helper: sets the executable bit on the scripts (the GitHub web editor cannot).
+# Run by hand: Actions > fix-modes > Run workflow. Safe to run again; it does nothing if modes are right.
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  fix:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: chmod +x and commit
+        run: |
+          git update-index --chmod=+x build.sh build-llama.sh write-usb-mac.sh write-usb.sh prepare.sh
+          if git diff --cached --quiet; then echo "modes already right"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Set the executable bit on the scripts"
+          git push
