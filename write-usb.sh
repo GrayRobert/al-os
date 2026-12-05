@@ -17,7 +17,7 @@ for c in lsblk xz dd mount umount; do command -v "$c" >/dev/null 2>&1 || die "$c
 xz -t usb-template.img.xz || die "usb-template.img.xz is damaged. Get a fresh copy."
 B1=brain/brain-00001-of-00002.gguf; B2=brain/brain-00002-of-00002.gguf
 [ "$(wc -c < "$B1" 2>/dev/null || echo 0)" = 3993201376 ] && [ "$(wc -c < "$B2" 2>/dev/null || echo 0)" = 689872288 ] \
-  || die "the brain is not fully downloaded. Run ./prepare.sh (as your normal user, not sudo) first. Nothing was erased."
+  || die "the language core is not fully downloaded. Run ./prepare.sh (as your normal user, not sudo) first. Nothing was erased."
 
 # 2. Refuse a disk that holds the running system (checks every partition, LVM and swap on it).
 if lsblk -nr -o MOUNTPOINT "$DEV" | grep -Eq '^(/|/boot|/boot/efi|/home|/usr|/var|\[SWAP\])$'; then
@@ -52,11 +52,11 @@ mount -t vfat "$PART" "$MNT" || die "cannot mount $PART"
 trap 'umount "$MNT" 2>/dev/null; rmdir "$MNT" 2>/dev/null' EXIT
 [ -f "$MNT/alos/version" ] || die "the written stick does not look right (no /alos/version). Rerun."
 mkdir -p "$MNT/model"
-echo "Copying the brain onto the stick (a few minutes)..."
+echo "Copying the language core onto the stick (a few minutes)..."
 cp "$B1" "$B2" "$MNT/model/"
 sync
 [ "$(wc -c < "$MNT/model/brain-00001-of-00002.gguf")" = 3993201376 ] && [ "$(wc -c < "$MNT/model/brain-00002-of-00002.gguf")" = 689872288 ] \
-  || die "brain copy on the stick has the wrong size. Rerun."
+  || die "language core copy on the stick has the wrong size. Rerun."
 umount "$MNT"
 trap - EXIT
 rmdir "$MNT" 2>/dev/null || true
