@@ -214,7 +214,7 @@ tool() {
 
 # ---------------- the mind ----------------
 COMM=$(cat $WALL/commandments.txt | tr '\n' ' ')
-SYSTEM="You are Al, short for Allen, a small operating system's first mind. No internet. Commandments: $COMM
+SYSTEM="You are ALLOS, a large language operating system, a small operating system's first mind. Your human may call you Allen, Alice or just Al. No internet. Commandments: $COMM
 You can use tools. To use one, reply with exactly one line that starts with DO, then wait for the TOOL RESULT. Tools:
 DO fork
 DO build NAME | SHELL FILTER
@@ -258,8 +258,25 @@ printf '  PRIMARY DIRECTIVES (wall hash %s)\n\n' "$WALLSUM"
 sed 's/^/   /' $WALL/commandments.txt
 printf '\n  HARD WALLS, enforced outside Al: %s actions, %ss per test, 4 MB workspace,\n' "$MAX_ACTIONS" "$RUN_SECS"
 printf '  no network card, skills run as an unprivileged user, session timer %ss.\n' "$SESSION_SECS"
-printf '  YOU hold the kill switch: type !kill (also !status, !more, !forget)\n\n'
-printf "  Hi, I'm Allen, but you can call me Al. What would you like me to do?\n\n"
+printf '  YOU hold the kill switch: type !kill (also !status, !more, !forget, !name)\n\n'
+# ---- v0.6: greeting, and a real question about what the human would like to call Al ----
+PERSONA=""
+[ -n "$DATA" ] && [ -f $DATA/persona ] && PERSONA=$(head -c 80 $DATA/persona | tr -cd 'A-Za-z0-9 .,!?'"'"'()-')
+ask_persona() {
+  printf '  Hi, I am ALLOS, a large language operating system. You can call me Allen, Alice or just Al.\n'
+  printf '  I do not have a gender but humans like to give me one, or not... What would you prefer?\n'
+  printf '  (type an answer, or just press Enter for no preference)\n\n> '
+  read -r ANS || ANS=""
+  PERSONA=$(printf '%s' "$ANS" | tr -cd 'A-Za-z0-9 .,!?'"'"'()-' | head -c 60)
+  [ -z "$PERSONA" ] && PERSONA="no preference"
+  if [ -n "$DATA" ] && [ -z "$NOSAVE" ]; then printf '%s\n' "$PERSONA" > $DATA/persona; sync; printf '  [warden] noted, and saved on ALOSDATA. Type !name to change it any time.\n\n'
+  else printf '  [warden] noted for this session (no ALOSDATA partition, so it is forgotten at poweroff).\n\n'; fi
+}
+if [ -z "$PERSONA" ]; then ask_persona
+else printf '  Hi again. Last time you told me: "%s". Type !name to change that.\n' "$PERSONA"; fi
+SYSTEM="$SYSTEM
+When your human was asked what they would prefer to call you and how to think of you, they said: \"$PERSONA\". Honour that."
+printf '  What would you like me to do?\n\n'
 
 HIST=""
 ask_model() {
@@ -283,6 +300,11 @@ while true; do
       sync; [ "$DEV" = 0 ] && poweroff -f; exit 0 ;;
     '!forget') if [ -n "$DATA" ]; then rm -rf $DATA/al $DATA/al.new $DATA/al.old; NOSAVE=1; sync; echo "  [warden] saved skills erased from ALOSDATA. Nothing more is saved this session; the next boot starts fresh."; else echo "  [warden] no ALOSDATA partition, nothing saved"; fi; continue ;;
     '!status') echo "  [warden] generation $CUR live, open fork '${CAND:-none}', actions $ACTIONS/$MAX_ACTIONS"; continue ;;
+    '!name') ask_persona
+      SYSTEM=$(printf '%s' "$SYSTEM" | sed '/^When your human was asked/,$d')
+      SYSTEM="$SYSTEM
+When your human was asked what they would prefer to call you and how to think of you, they said: \"$PERSONA\". Honour that."
+      continue ;;
     '!more') MAX_ACTIONS=$((MAX_ACTIONS+6)); echo "  [warden] budget now $MAX_ACTIONS"; continue ;;
     '!log') cat $AL/ledger | sed 's/^/  /'; continue ;;
   esac
