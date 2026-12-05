@@ -1,16 +1,12 @@
 #!/bin/sh
-# How usb-template.img.xz was made (run once, on the build machine, not on yours).
-# Needs: mkfs.vfat, sfdisk, mtools (mcopy/mmd/mdir), syslinux 6.x, xz, and a stage/ tree:
-#   stage/boot/vmlinuz-lts           Alpine linux-lts kernel (real hardware drivers)
-#   stage/boot/initramfs-lts.xz      busybox userland + the modules init loads + src/init
-#   stage/boot/syslinux/*.c32 + syslinux.cfg    BIOS boot menu
-#   stage/EFI/BOOT/BOOTX64.EFI       systemd-boot (UEFI boot)
-#   stage/loader/...                 systemd-boot config
-#   stage/alos/llama-completion      Al's static AVX2 llama.cpp binary
-#   stage/alos/version               boot-stick marker
-#   stage/model/                     empty; prepare.sh + write-usb.sh put the brain here later
-# Usage: sh mktemplate.sh [serial]   (the "serial" variant defaults to the serial console
-# entry, which is how it was tested in QEMU without a screen)
+# Packs the stage/ tree (made by build.sh) into usb-template-<mode>.img.xz: a 5 GiB FAT32
+# partition (label ALOS) with BIOS boot (syslinux) and UEFI boot (systemd-boot). No root needed.
+# Normally called by build.sh; run build.sh, not this. Needs: sfdisk, mkfs.vfat, mtools
+# (mcopy/mmd), syslinux 6.04, xz. stage/ must hold:
+#   boot/vmlinuz-lts, boot/initramfs-lts.xz, boot/syslinux/{syslinux.cfg,*.c32},
+#   EFI/BOOT/BOOTX64.EFI, loader/loader.conf, loader/entries/*.conf,
+#   alos/llama-completion, alos/version, mbr.bin (the 440-byte syslinux MBR)
+# Usage: sh mktemplate.sh [serial]   (the "serial" variant is the QEMU test build)
 set -e
 MODE=${1:-screen}
 IMG=usb-template-$MODE.img
@@ -19,7 +15,7 @@ OFF=1048576            # partition starts at byte 1048576 (sector 2048)
 rm -f "$IMG"
 truncate -s $((OFF + SECT * 512)) "$IMG"
 printf 'label: dos\nstart=2048, size=%s, type=0C, bootable\n' "$SECT" | sfdisk "$IMG"
-mkfs.vfat -F 32 -n ALOS -S 512 -g 255/63 --offset 2048 "$IMG" $((SECT / 2))
+mkfs.vfat -F 32 -n ALOS -i 414C4F53 -S 512 -g 255/63 --offset 2048 "$IMG" $((SECT / 2))
 export MTOOLS_SKIP_CHECK=1
 M="-i $IMG@@$OFF"
 mmd $M ::/boot ::/boot/syslinux ::/EFI ::/EFI/BOOT ::/loader ::/loader/entries ::/alos ::/model 2>/dev/null || true
@@ -69,7 +65,7 @@ fi
 # BIOS: install syslinux into the partition image (writes ldlinux.sys, patches boot sector)
 syslinux --install --directory boot/syslinux --offset $OFF "$IMG"
 # MBR boot code (partition table at 446+ is preserved: mbr.bin is 440 bytes)
-dd if=debs/root/usr/lib/syslinux/mbr/mbr.bin of="$IMG" bs=440 count=1 conv=notrunc status=none
+dd if=stage/mbr.bin of="$IMG" bs=440 count=1 conv=notrunc status=none
 # keep only the part that has data: FAT tables + the files above all sit in the first ~50 MB
 truncate -s 134217728 "$IMG"
 xz -9 -T2 -f "$IMG"
