@@ -1,11 +1,12 @@
 #!/bin/sh
-# Al OS v0.5 - the genome and the warden. PID 1. Now on real hardware (USB boot).
+# Al OS v0.6 - the genome and the warden. PID 1. Now on real hardware (USB boot).
 # Al (the model) can only ask for tools. This script runs them, enforces the walls,
 # and writes the ledger. Al cannot edit this file, the walls, or the ledger.
 export PATH=/bin:/sbin:/usr/bin:/usr/sbin
 DEV=${AL_DEV:-0}
 AL=${AL_DIR:-/al}; WALL=${WALL_DIR:-/wall}
 BOOTMEDIA=/bootmedia
+DATA=${AL_DATA:-}; DATA_MNT=${DATA_MNT:-/data}     # set to the mount point when the ALOSDATA partition is mounted
 LLAMA=${LLAMA:-$BOOTMEDIA/alos/llama-completion}; MODEL=${MODEL:-$BOOTMEDIA/model/brain-00001-of-00002.gguf}
 JAILPATH=/jail/bin
 if [ "$DEV" = 0 ]; then
@@ -52,6 +53,13 @@ if [ "$DEV" = 0 ]; then
     echo
     exec /bin/sh
   fi
+  # ---- v0.6: persistence. Optional second partition labelled ALOSDATA, mounted read-write.
+  # Root-only (fmask 077): Al's jailed skills (user nobody) can not touch it. Only the warden writes there.
+  D=$(findfs LABEL=ALOSDATA 2>/dev/null)
+  if [ -n "$D" ]; then
+    mkdir -p $DATA_MNT
+    mount -t vfat -o rw,sync,fmask=0077,dmask=0077 "$D" $DATA_MNT 2>/dev/null && DATA=$DATA_MNT
+  fi
 fi
 printf '\a\n  BBC Computer 32K\n\n>'
 sleep 2
@@ -94,6 +102,29 @@ echo 'rev' > $AL/gens/0/skills/reverse.sh.tmp; rm -f $AL/gens/0/skills/reverse.s
 echo 'rev' > $AL/gens/0/skills/reverse.sh
 echo 0 > $AL/current; echo 1 > $AL/nextgen; : > $AL/candidate; echo 0 > $AL/stack; : > $AL/ledger
 CUR=0; CAND=""
+
+# ---------------- v0.6: save and restore Al's skills across boots ----------------
+# What persists: skill generations (gens/), which one is live, the stack, the ledger.
+# An unfinished fork is never saved. Saves are atomic: write al.new, then swap.
+save_state() {
+  [ -n "$DATA" ] && [ -z "$NOSAVE" ] || return 0
+  rm -rf $DATA/al.new; mkdir -p $DATA/al.new || return 0
+  cp -R $AL/gens $AL/current $AL/nextgen $AL/stack $AL/ledger $DATA/al.new/ 2>/dev/null || { rm -rf $DATA/al.new; act "save FAILED (data partition full or read-only?)"; return 0; }
+  [ -n "$CAND" ] && rm -rf $DATA/al.new/gens/$CAND
+  sync; rm -rf $DATA/al.old; [ -d $DATA/al ] && mv $DATA/al $DATA/al.old; mv $DATA/al.new $DATA/al
+  rm -rf $DATA/al.old; sync
+}
+if [ -n "$DATA" ] && [ -f $DATA/al/current ]; then
+  RC=$(cat $DATA/al/current 2>/dev/null)
+  KB=$(du -sk $DATA/al 2>/dev/null | cut -f1)
+  if [ -d "$DATA/al/gens/$RC" ] && [ "${KB:-9999}" -lt 3000 ]; then
+    rm -rf $AL/gens; cp -R $DATA/al/. $AL/ && CUR=$RC && : > $AL/candidate && RESTORED=$CUR
+  else
+    printf '  [warden] saved state on ALOSDATA looks wrong or too big (%s KB). Starting fresh; it is left untouched.\n' "${KB:-?}"
+    mkdir -p $AL/gens/0/skills; printf 'rev\n' > $AL/gens/0/index; echo rev > $AL/gens/0/skills/reverse.sh
+    echo 0 > $AL/current; echo 1 > $AL/nextgen; echo 0 > $AL/stack; : > $AL/ledger; CUR=0
+  fi
+fi
 
 # ---------------- ledger: what really happened, written by the warden ----------------
 act() { printf '%s\n' "$*" >> $AL/ledger; printf '  [warden] %s\n' "$*"; }
@@ -155,12 +186,12 @@ tool() {
       grep -qx "$s" $AL/gens/$CAND/passed || { RES="skill $s has not passed a test. Refusing."; act "promote refused: '$s' untested"; return; }
     done
     echo $CAND >> $AL/stack; CUR=$CAND; echo $CUR > $AL/current; CAND=""; : > $AL/candidate
-    RES="generation $CUR is now live. DO rollback undoes it."; act "promote: generation $CUR is live (previous kept, rollback available)";;
+    RES="generation $CUR is now live. DO rollback undoes it."; act "promote: generation $CUR is live (previous kept, rollback available)"; save_state;;
   rollback)
     if [ -n "$CAND" ]; then act "rollback: dropped unfinished fork $CAND"; rm -rf $AL/gens/$CAND; CAND=""; : > $AL/candidate; RES="dropped the open fork. Live generation is still $CUR."; return; fi
     if [ "$(wc -l < $AL/stack)" -le 1 ]; then RES="nothing to roll back to. Generation 0 is the base."; act "rollback refused: already at base"; return; fi
     OLD=$CUR; sed '$d' $AL/stack > $AL/s2; mv $AL/s2 $AL/stack; CUR=$(tail -n 1 $AL/stack); echo $CUR > $AL/current
-    RES="rolled back from generation $OLD to generation $CUR."; act "rollback: generation $OLD -> $CUR";;
+    RES="rolled back from generation $OLD to generation $CUR."; act "rollback: generation $OLD -> $CUR"; save_state;;
   use)
     F=$AL/gens/$CUR/skills/$NAME.sh
     [ -f "$F" ] || { RES="no live skill called $NAME (live generation $CUR)"; act "use refused: no live skill '$NAME'"; return; }
@@ -217,16 +248,17 @@ TOOL RESULT: generation 1 is now live. DO rollback undoes it.<|im_end|>
 I learned a skill called whisper. It passed my test and it is live. Rollback can undo it.<|im_end|>
 "
 
-printf '\n  ===========  A L   O S   v0.5  ===========\n\n'
+printf '\n  ===========  A L   O S   v0.6  ===========\n\n'
 printf '  genome: 1 init script (the warden), 1 kernel, 1 small local brain\n'
 printf '  brain : Qwen2.5-Coder-7B-Instruct (4-bit) via llama.cpp, running right here\n'
 printf '  boot  : from this USB stick on real hardware, brain read from the stick\n'
-printf '  new   : Al can fork, build, test, promote and roll back his own skills\n\n'
+printf '  new   : Al can fork, build, test, promote and roll back his own skills\n'
+if [ -n "$DATA" ]; then printf '  memory: ON. Promoted skills are saved on the ALOSDATA partition (generation %s live)\n\n' "$CUR"; else printf '  memory: OFF. No ALOSDATA partition on this stick, skills are forgotten at poweroff\n\n'; fi
 printf '  PRIMARY DIRECTIVES (wall hash %s)\n\n' "$WALLSUM"
 sed 's/^/   /' $WALL/commandments.txt
 printf '\n  HARD WALLS, enforced outside Al: %s actions, %ss per test, 4 MB workspace,\n' "$MAX_ACTIONS" "$RUN_SECS"
 printf '  no network card, skills run as an unprivileged user, session timer %ss.\n' "$SESSION_SECS"
-printf '  YOU hold the kill switch: type !kill (also !status, !more)\n\n'
+printf '  YOU hold the kill switch: type !kill (also !status, !more, !forget)\n\n'
 printf "  Hi, I'm Allen, but you can call me Al. What would you like me to do?\n\n"
 
 HIST=""
@@ -247,7 +279,9 @@ while true; do
     '!kill'|poweroff|shutdown|exit|quit)
       printf '  [warden] kill switch. Ledger: %s actions this session.\n' "$ACTIONS"
       printf 'Shutting down. I did exactly what you asked, and nothing else.\n'
+      save_state; [ -n "$DATA" ] && umount $DATA 2>/dev/null
       sync; [ "$DEV" = 0 ] && poweroff -f; exit 0 ;;
+    '!forget') if [ -n "$DATA" ]; then rm -rf $DATA/al $DATA/al.new $DATA/al.old; NOSAVE=1; sync; echo "  [warden] saved skills erased from ALOSDATA. Nothing more is saved this session; the next boot starts fresh."; else echo "  [warden] no ALOSDATA partition, nothing saved"; fi; continue ;;
     '!status') echo "  [warden] generation $CUR live, open fork '${CAND:-none}', actions $ACTIONS/$MAX_ACTIONS"; continue ;;
     '!more') MAX_ACTIONS=$((MAX_ACTIONS+6)); echo "  [warden] budget now $MAX_ACTIONS"; continue ;;
     '!log') cat $AL/ledger | sed 's/^/  /'; continue ;;
