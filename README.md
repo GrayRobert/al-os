@@ -1,8 +1,8 @@
 # Al OS v0.6 - boots from a USB stick, and remembers its skills
 
-v0.4 gave Al a 7B brain, but only inside QEMU. v0.5 swaps the Alpine "virt" kernel for the
+v0.4 gave Al a 7B language core, but only inside QEMU. v0.5 swaps the Alpine "virt" kernel for the
 Alpine "lts" kernel (real drivers: USB storage, NVMe, SATA, keyboard) and packages Al as a
-bootable USB stick. Same genome, same four commandments, same hard walls, same 7B brain.
+bootable USB stick. Same genome, the primary directives, same hard walls, same 7B brain.
 
 ## Make a stick on a Mac (Intel or Apple Silicon)
 Not tested on a Mac. The Mac script was written from Apple's documented `diskutil` and `dd`
@@ -15,13 +15,13 @@ folder (download the ZIP from the green Code button on https://github.com/GrayRo
 `git clone` it), ~5 GB free disk space, and internet. Stock macOS has `curl`, `dd`,
 `diskutil`. For the `.xz` file it also needs `xz` or `bsdcat`; if the script says "no xz found",
 run `brew install xz` once (Homebrew: https://brew.sh). There is no join step: the template is one
-file and the brain is two files that stay separate.
+file and the language core is two files that stay separate.
 
 Steps, in Terminal:
 1. `cd` into the Al OS folder (type `cd `, drag the folder onto the Terminal window, press Return).
-2. Download the boot image (~22 MB, from the repo's v0.6 release) and the brain (about 4.7 GB,
+2. Download the boot image (~22 MB, from the repo's v0.6 release) and the language core (about 4.7 GB,
    once, resumable) in one go: `./prepare.sh`
-   If a ZIP download left it not runnable, run `chmod +x *.sh` first. It ends with a line starting `brain ready:`. If it says "download failed", run it again.
+   If a ZIP download left it not runnable, run `chmod +x *.sh` first. It ends with a line starting `language core ready:`. If it says "download failed", run it again.
 3. Plug in the stick. If Finder shows a "disk not readable" dialog, click Ignore (never Initialize).
 4. Find it: `diskutil list external physical`
    Look for the line starting `/dev/disk4 (external, physical):` (your number may differ) with the
@@ -31,15 +31,15 @@ Steps, in Terminal:
    It checks everything first, refuses internal disks and the disk macOS runs from, shows the
    stick, and asks you to type `/dev/disk4` to confirm. It asks for your Mac password once, then
    writes for a minute or two with no progress bar (press Control+T to see progress), then copies
-   the brain (a few minutes). It ends with `Done.` and ejects the stick.
+   the language core (a few minutes). It ends with `Done.` and ejects the stick.
    If macOS blocks it with a permissions message, give Terminal access under System Settings >
    Privacy & Security > Full Disk Access (and Removable Volumes if listed), reopen Terminal, rerun.
 6. Unplug the stick, plug it into the i7 box and power on. Press the boot-menu key straight
    away (commonly F12, F10, F8, Esc or F11, depending on the maker) and pick the USB stick. If it
    appears as both a "UEFI" and a plain entry, either works. Choose "Al OS (screen)".
 
-If it goes wrong: "usb-template.img.xz is missing": run `./prepare.sh` again (it fetches it). "brain is not fully downloaded": redo step 2. "macOS cannot see the new partition" or
-"did not mount": unplug, replug, rerun step 5. "Al's brain is not on this stick" at boot: rerun
+If it goes wrong: "usb-template.img.xz is missing": run `./prepare.sh` again (it fetches it). "language core is not fully downloaded": redo step 2. "macOS cannot see the new partition" or
+"did not mount": unplug, replug, rerun step 5. "BOOT PROBLEM: Al's language core is not available" at boot: rerun
 step 5. Windows is not supported; Linux users use `sudo ./write-usb.sh /dev/sdX` after
 `./prepare.sh` (same checks, `lsblk -d -o NAME,SIZE,MODEL,TRAN` to find the stick).
 
@@ -49,9 +49,9 @@ pick the "serial console" menu entry). Needs qemu-system-x86_64 and KVM for usab
 
 ## What's on the stick
 One 5 GB FAT32 partition labelled ALOS: kernel + initramfs in /boot, syslinux (BIOS) and
-systemd-boot (UEFI) loaders, Al's static llama.cpp binary in /alos, the brain in /model.
+systemd-boot (UEFI) loaders, Al's static llama.cpp binary in /alos, the language core in /model.
 On boot, init loads the hardware drivers, finds the stick by its label, mounts it read-only
-and runs the brain straight from the stick (mmap, so the 4.7 GB is not copied into RAM).
+and runs the language core straight from the stick (mmap, so the 4.7 GB is not copied into RAM).
 The ALOS partition is mounted read-only and never written while Al runs. Al's workspace is
 still a 4 MB RAM disk, wiped every boot. What survives is on a second partition (see Memory).
 
@@ -79,21 +79,48 @@ is in the image), so rewrite it with `./write-usb-mac.sh /dev/diskN` (erases it)
 `./write-usb-mac.sh --data-only /dev/diskN` only adds the partition to a stick that already has
 the v0.6 image. To skip the partition: `ALOS_NO_DATA=1 sudo ./write-usb.sh ...` (Linux).
 
+## Naming
+- The OS and its persona are **ALLOS**, "a large language operating system". It is not a perfect acronym, on purpose.
+- The repo and project stay **Al OS** / **AL-OS**.
+- It answers to **Allen**, **Alice** or **Al**. It has no gender, so you can pick one for it, or not.
+- The model is the **language core**, not the "brain". It is only the part that handles basic communication,
+  and it may become ephemeral later, with its memory persisted separately. Files and folders still say `brain`.
+
+## What changed after the first real-hardware run
+v0.5 booted and answered on a real Chromebox, and the first conversation showed three problems, fixed in v0.6:
+- Long replies were not wrapped. Output is now wrapped to the console width.
+- Al invented things, including his own origin ("a team of developers") and a claim that he had added
+  a directive. There is now a fifth primary directive, "Never make things up or assume. If you do not
+  know, say so plainly." (so the wall hash shown at boot changed). His prompt now gives him one true
+  line about where he came from (made by Robert Gray with an AI assistant, as an experiment), says the
+  directives are fixed in the boot software and that he can not change them, and to say "I do not know".
+  This is a prompt-level fix for a small model: it should help, not guarantee. The walls enforce the rest.
+- Slow answers looked like a hang. Al now says "Loading my language core from the stick..." before the
+  first answer, then "thinking...." with dots and the seconds taken for every answer.
+The part that does the talking is called the "language core" in everything you see on screen (it is not
+a whole brain, just the piece that handles basic communication). Files and folders still use the old
+name `brain`.
+
+## Roadmap (ideas, not built)
+- Keep the language core ephemeral and persist only its memory, possibly in a graph-style store,
+  instead of anything tied to the model.
+
 ## Verified vs untested (v0.5 boot tests; v0.6 memory below)
 Verified here (in QEMU, both boot paths): BIOS (SeaBIOS + syslinux) and UEFI (OVMF +
 systemd-boot) both boot the stick to Al's prompt; all 25 driver modules load; the stick is
 found by label and mounted; !status and !kill work; clean poweroff. Verified natively:
 the warden logic with a real model (fork -> build -> test -> PASS -> warden fact check ->
 !status -> !kill), the same check v0.4 passed.
-NOT verified: real hardware (your box is the first real test), the 7B brain's speed and
-behaviour on real hardware (the QEMU test used a small stand-in brain; the 7B files were
+NOT verified: real hardware (your box is the first real test), the 7B language core's speed and
+behaviour on real hardware (the QEMU test used a small stand-in language core; the 7B files were
 checked by size against Hugging Face, not booted), the on-screen console and keyboard on
 your specific box (the drivers load in QEMU, which is not proof for your hardware), and
 installing to the internal disk (USB only for now, on purpose: nothing gets wiped).
 
+Real hardware, v0.5: the stick booted and Al answered on the owner's Chromebox (first answer slow, replies ran off the right edge, Al made things up; see above). Everything in v0.6 is untested on hardware.
 v0.6 memory and greeting. Checked off-hardware: the greeting asked, saved the answer to the data dir, a second run said "Hi again" with it, and !name re-asked and overwrote it (all in the real init script on the host shell).
 Also:  the save/restore/forget logic ran in the real init script
-(host shell, with a stand-in brain): promote saved, a second run restored generation 1 as live,
+(host shell, with a stand-in language core): promote saved, a second run restored generation 1 as live,
 !forget removed it. The Linux partition commands (sfdisk append + mkfs.vfat) ran on an image file
 and produced a valid second partition with the OS partition intact. The Mac partition-table edit
 was checked by writing the same entry into a test image and reading it back with sfdisk. NOT
@@ -104,7 +131,7 @@ notices the new partition without a replug), unclean-poweroff behaviour of FAT w
 ## Notes
 - The boot menu has a "serial console" entry for headless use.
 - With the 7B, expect roughly 6-8 GB RAM in use; your 16 GB is comfortable.
-- "Al's brain is not on this stick" means the stick was not written fully; rerun write-usb.sh.
+- "BOOT PROBLEM: Al's language core is not available" means the stick was not written fully; rerun write-usb.sh.
 - The boot image is built by build.sh (see BUILDING). You only need that if you want to rebuild it.
 
 ## BUILDING the boot image from source
