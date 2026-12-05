@@ -9,57 +9,91 @@ BOOTMEDIA=/bootmedia
 DATA=${AL_DATA:-}; DATA_MNT=${DATA_MNT:-/data}     # set to the mount point when the ALOSDATA partition is mounted
 LLAMA=${LLAMA:-$BOOTMEDIA/alos/llama-completion}; MODEL=${MODEL:-$BOOTMEDIA/model/brain-00001-of-00002.gguf}
 JAILPATH=/jail/bin
+# say: visible progress on the screen and in the kernel log (dmesg), so a slow or failing boot is never silent.
+say() { echo "  [al] $*"; [ -w /dev/kmsg ] && echo "al: $*" > /dev/kmsg 2>/dev/null; return 0; }
+ALDEBUG=0
 if [ "$DEV" = 0 ]; then
   mount -t proc proc /proc; mount -t sysfs sys /sys
   mount -t devtmpfs dev /dev 2>/dev/null
   mount -t tmpfs -o mode=755 tmp /tmp
   exec </dev/console >/dev/console 2>&1
-  echo 0 > /proc/sys/kernel/printk 2>/dev/null
+  # NOTE: the kernel log stays on screen during boot (earlier versions silenced it here, which made a
+  # slow boot look like a hang). It is silenced just before the banner.
   setsid -c true 2>/dev/null
+  for a in $(cat /proc/cmdline 2>/dev/null); do
+    case "$a" in almodel=*) MODEL=${a#almodel=} ;; aldebug=1) ALDEBUG=1 ;; esac
+  done
+  say "Al OS v0.6 init started (kernel $(uname -r)). aldebug=$ALDEBUG"
 fi
 
 # ---- v0.5: real hardware. Load drivers, find the boot stick, mount the brain. ----
 if [ "$DEV" = 0 ]; then
+  say "loading drivers (USB, disks, FAT, keyboard)..."
+  NMOD=0; FAILMODS=""
   for m in usb-common usbcore xhci-hcd xhci-pci ehci-hcd ehci-pci \
            scsi_common scsi_mod usb-storage uas sd_mod \
            libata libahci ahci hwmon nvme-core nvme \
            fat vfat nls_cp437 nls_iso8859-1 nls_utf8 hid hid-generic usbhid; do
-    insmod /lib/modules/$m.ko 2>/dev/null
+    if ERR=$(insmod /lib/modules/$m.ko 2>&1); then NMOD=$((NMOD+1))
+    else
+      case "$ERR" in *"File exists"*) NMOD=$((NMOD+1)) ;; *) FAILMODS="$FAILMODS $m" ;; esac
+      [ "$ALDEBUG" = 1 ] && say "insmod $m: $ERR"
+    fi
+    [ "$ALDEBUG" = 1 ] && say "module $m done"
   done
-  for a in $(cat /proc/cmdline 2>/dev/null); do
-    case "$a" in almodel=*) MODEL=${a#almodel=} ;; esac
-  done
+  say "drivers: $NMOD of 25 loaded${FAILMODS:+. FAILED:$FAILMODS}"
   mkdir -p $BOOTMEDIA
+  say "waiting for the boot stick (label ALOS), up to 60 seconds. USB sticks can be slow to appear."
   BOOT=""
   i=0
-  while [ $i -lt 30 ] && [ -z "$BOOT" ]; do
+  while [ $i -lt 60 ] && [ -z "$BOOT" ]; do
     BOOT=$(findfs LABEL=ALOS 2>/dev/null)
-    [ -z "$BOOT" ] && { sleep 1; i=$((i+1)); }
+    if [ -z "$BOOT" ]; then
+      sleep 1; i=$((i+1)); printf '.'
+      [ "$ALDEBUG" = 1 ] && [ $((i % 10)) = 0 ] && { echo; say "after ${i}s, disks the kernel sees:"; cat /proc/partitions; }
+    fi
   done
-  [ -n "$BOOT" ] && mount -t vfat -o ro,fmask=0222,dmask=0222 "$BOOT" $BOOTMEDIA 2>/dev/null
+  echo
+  if [ -n "$BOOT" ]; then
+    say "found the stick at $BOOT after ${i}s"
+    mount -t vfat -o ro,fmask=0222,dmask=0222 "$BOOT" $BOOTMEDIA 2>/dev/null && say "mounted $BOOT read-only" || say "mount of $BOOT FAILED"
+  else
+    say "label ALOS not found after 60s. Trying every partition by hand..."
+  fi
   if [ ! -f $BOOTMEDIA/alos/version ]; then
     for p in /dev/sd?[1-9] /dev/nvme?n?p? /dev/mmcblk?p?; do
       [ -b "$p" ] || continue
       mount -t vfat -o ro,fmask=0222,dmask=0222 "$p" $BOOTMEDIA 2>/dev/null || continue
-      [ -f $BOOTMEDIA/alos/version ] && break
+      [ -f $BOOTMEDIA/alos/version ] && { say "found Al OS on $p"; break; }
       umount $BOOTMEDIA 2>/dev/null
     done
   fi
   if [ ! -f "$MODEL" ] || [ ! -x "$LLAMA" ]; then
     echo
-    echo "  [warden] Al's brain is not on this stick (missing $MODEL or $LLAMA)."
-    echo "  On your other computer run ./prepare.sh and then sudo ./write-usb.sh /dev/sdX again."
-    echo "  Dropping to a shell so you can look around. Type: poweroff -f"
+    say "BOOT PROBLEM: Al's brain is not available (missing $MODEL or $LLAMA)."
+    say "disks the kernel can see:"; cat /proc/partitions
+    say "last kernel messages:"; dmesg 2>/dev/null | tail -25
+    echo
+    echo "  If no stick shows above, the USB driver did not find it: try another USB port (a blue USB 3 port"
+    echo "  on the back is best) or another stick, and send a photo of this screen."
+    echo "  If the stick shows but the brain is missing, run ./prepare.sh and the write script again."
+    echo "  You are in a rescue shell. Type: poweroff -f   (or: dmesg | tail, cat /proc/partitions)"
     echo
     exec /bin/sh
   fi
+  say "brain and engine found on the stick."
   # ---- v0.6: persistence. Optional second partition labelled ALOSDATA, mounted read-write.
   # Root-only (fmask 077): Al's jailed skills (user nobody) can not touch it. Only the warden writes there.
   D=$(findfs LABEL=ALOSDATA 2>/dev/null)
   if [ -n "$D" ]; then
     mkdir -p $DATA_MNT
-    mount -t vfat -o rw,sync,fmask=0077,dmask=0077 "$D" $DATA_MNT 2>/dev/null && DATA=$DATA_MNT
+    if mount -t vfat -o rw,sync,fmask=0077,dmask=0077 "$D" $DATA_MNT 2>/dev/null; then DATA=$DATA_MNT; say "memory partition ALOSDATA mounted ($D)"; else say "ALOSDATA found at $D but would not mount; running without memory"; fi
+  else
+    say "no ALOSDATA partition; running without memory"
   fi
+  say "starting Al..."
+  [ "$ALDEBUG" = 1 ] && { say "debug mode: staying on this screen for 5 seconds"; sleep 5; } || sleep 1
+  echo 0 > /proc/sys/kernel/printk 2>/dev/null
 fi
 printf '\a\n  BBC Computer 32K\n\n>'
 sleep 2
@@ -258,6 +292,7 @@ printf '  PRIMARY DIRECTIVES (wall hash %s)\n\n' "$WALLSUM"
 sed 's/^/   /' $WALL/commandments.txt
 printf '\n  HARD WALLS, enforced outside Al: %s actions, %ss per test, 4 MB workspace,\n' "$MAX_ACTIONS" "$RUN_SECS"
 printf '  no network card, skills run as an unprivileged user, session timer %ss.\n' "$SESSION_SECS"
+printf '  Note: Al'"'"'s first answer can take a minute or two while his brain is read in from the stick.\n'
 printf '  YOU hold the kill switch: type !kill (also !status, !more, !forget, !name)\n\n'
 # ---- v0.6: greeting, and a real question about what the human would like to call Al ----
 PERSONA=""
