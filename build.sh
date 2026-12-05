@@ -135,6 +135,11 @@ LABEL alos
   LINUX /boot/vmlinuz-lts
   INITRD /boot/initramfs-lts.xz
   APPEND console=tty0
+LABEL debug
+  MENU LABEL Al OS (debug: chatty boot, shows kernel messages)
+  LINUX /boot/vmlinuz-lts
+  INITRD /boot/initramfs-lts.xz
+  APPEND console=tty0 aldebug=1 loglevel=7 ignore_loglevel
 LABEL serial
   MENU LABEL Al OS (serial console, 115200)
   LINUX /boot/vmlinuz-lts
@@ -145,6 +150,7 @@ CFG
 cp build/sdb/usr/lib/systemd/boot/efi/systemd-bootx64.efi stage/EFI/BOOT/BOOTX64.EFI
 printf 'timeout 5\ndefault alos.conf\n' > stage/loader/loader.conf
 printf 'title Al OS (screen)\nlinux /boot/vmlinuz-lts\ninitrd /boot/initramfs-lts.xz\noptions console=tty0\n' > stage/loader/entries/alos.conf
+printf 'title Al OS (debug: chatty boot)\nlinux /boot/vmlinuz-lts\ninitrd /boot/initramfs-lts.xz\noptions console=tty0 aldebug=1 loglevel=7 ignore_loglevel\n' > stage/loader/entries/alos-debug.conf
 printf 'title Al OS (serial console, 115200)\nlinux /boot/vmlinuz-lts\ninitrd /boot/initramfs-lts.xz\noptions console=tty0 console=ttyS0,115200\n' > stage/loader/entries/alos-serial.conf
 install -m 755 build/llama-completion stage/alos/llama-completion
 printf 'Al OS v0.6\nkernel %s\nllama.cpp b13001\n' "$KVER" > stage/alos/version
