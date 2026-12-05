@@ -1,4 +1,4 @@
-# Al OS v0.5 - boots from a USB stick on real hardware
+# Al OS v0.6 - boots from a USB stick, and remembers its skills
 
 v0.4 gave Al a 7B brain, but only inside QEMU. v0.5 swaps the Alpine "virt" kernel for the
 Alpine "lts" kernel (real drivers: USB storage, NVMe, SATA, keyboard) and packages Al as a
@@ -19,7 +19,7 @@ file and the brain is two files that stay separate.
 
 Steps, in Terminal:
 1. `cd` into the Al OS folder (type `cd `, drag the folder onto the Terminal window, press Return).
-2. Download the boot image (~22 MB, from the repo's v0.5 release) and the brain (about 4.7 GB,
+2. Download the boot image (~22 MB, from the repo's v0.6 release) and the brain (about 4.7 GB,
    once, resumable) in one go: `./prepare.sh`
    If a ZIP download left it not runnable, run `chmod +x *.sh` first. It ends with a line starting `brain ready:`. If it says "download failed", run it again.
 3. Plug in the stick. If Finder shows a "disk not readable" dialog, click Ignore (never Initialize).
@@ -52,10 +52,30 @@ One 5 GB FAT32 partition labelled ALOS: kernel + initramfs in /boot, syslinux (B
 systemd-boot (UEFI) loaders, Al's static llama.cpp binary in /alos, the brain in /model.
 On boot, init loads the hardware drivers, finds the stick by its label, mounts it read-only
 and runs the brain straight from the stick (mmap, so the 4.7 GB is not copied into RAM).
-Nothing is written to the stick while Al runs; his workspace is still a 4 MB tmpfs, so every
-boot starts clean. The stick is safe to remove after poweroff.
+The ALOS partition is mounted read-only and never written while Al runs. Al's workspace is
+still a 4 MB RAM disk, wiped every boot. What survives is on a second partition (see Memory).
 
-## Verified vs untested
+## Memory (new in v0.6)
+The stick has a second FAT32 partition labelled ALOSDATA, in the space after the 5 GiB OS
+partition (up to 32 GiB, at least 512 MB free needed). write-usb.sh / write-usb-mac.sh create it.
+It is mounted read-write at boot, readable only by root, so Al's sandboxed skills cannot touch it.
+Only the warden writes to it, and only these things:
+- every skill generation Al has built, which one is live, and the rollback stack
+- the ledger (the record of what Al actually did)
+Saves happen on every promote, every rollback and on !kill, written to a temp copy and swapped in,
+so a power cut does not leave half a save. An unfinished fork is never saved. On boot the banner
+says `memory: ON` and Al starts with the saved skills live (rollback still works).
+Controls: `!forget` erases the saved skills (next boot starts fresh). To wipe everything, re-run
+the write script. No ALOSDATA partition, or a too-big or corrupt saved state: Al starts fresh and says so.
+It does NOT persist: his chat history, anything outside skills, or a fork he has not promoted.
+Your Mac can read the partition (it shows up as ALOSDATA) under `al/` if you want to look.
+
+Adding memory to a stick written before v0.6: it needs the v0.6 boot image too (the memory code
+is in the image), so rewrite it with `./write-usb-mac.sh /dev/diskN` (erases it) after `./prepare.sh`.
+`./write-usb-mac.sh --data-only /dev/diskN` only adds the partition to a stick that already has
+the v0.6 image. To skip the partition: `ALOS_NO_DATA=1 sudo ./write-usb.sh ...` (Linux).
+
+## Verified vs untested (v0.5 boot tests; v0.6 memory below)
 Verified here (in QEMU, both boot paths): BIOS (SeaBIOS + syslinux) and UEFI (OVMF +
 systemd-boot) both boot the stick to Al's prompt; all 25 driver modules load; the stick is
 found by label and mounted; !status and !kill work; clean poweroff. Verified natively:
@@ -66,6 +86,15 @@ behaviour on real hardware (the QEMU test used a small stand-in brain; the 7B fi
 checked by size against Hugging Face, not booted), the on-screen console and keyboard on
 your specific box (the drivers load in QEMU, which is not proof for your hardware), and
 installing to the internal disk (USB only for now, on purpose: nothing gets wiped).
+
+v0.6 memory. Checked off-hardware: the save/restore/forget logic ran in the real init script
+(host shell, with a stand-in brain): promote saved, a second run restored generation 1 as live,
+!forget removed it. The Linux partition commands (sfdisk append + mkfs.vfat) ran on an image file
+and produced a valid second partition with the OS partition intact. The Mac partition-table edit
+was checked by writing the same entry into a test image and reading it back with sfdisk. NOT
+verified: booting the v0.6 image at all (QEMU or hardware), the real ALOSDATA mount and write
+on a USB stick, any of write-usb-mac.sh on a Mac (diskutil/newfs_msdos steps, whether macOS
+notices the new partition without a replug), unclean-poweroff behaviour of FAT with the sync mount.
 
 ## Notes
 - The boot menu has a "serial console" entry for headless use.
