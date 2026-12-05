@@ -1,5 +1,5 @@
 #!/bin/sh
-# Al OS v0.2 - boot in a QEMU window. Type into the window.
+# Al OS v0.3 - boot in a QEMU window. Type into the window.
 # Needs: qemu (brew install qemu | apt install qemu-system-x86), python3, curl.
 cd "$(dirname "$0")"
 sh ./prepare.sh || exit 1
