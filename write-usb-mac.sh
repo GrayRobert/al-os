@@ -28,7 +28,7 @@ else die "no xz found. Install it once with Homebrew: brew install xz (get Homeb
 $XZT usb-template.img.xz >/dev/null || die "usb-template.img.xz is damaged. Get a fresh copy."
 B1=brain/brain-00001-of-00002.gguf; B2=brain/brain-00002-of-00002.gguf
 [ "$(sz $B1)" = 3993201376 ] && [ "$(sz $B2)" = 689872288 ] \
-  || die "the brain is not fully downloaded. Run ./prepare.sh first. Nothing was erased."
+  || die "the language core is not fully downloaded. Run ./prepare.sh first. Nothing was erased."
 fi
 
 # 2. Is this really an external stick, and not a Mac disk?
@@ -99,11 +99,11 @@ MNT=$(diskutil info "${DEV}s1" | awk -F': *' '/Mount Point/{print $2}')
 [ -n "$MNT" ] && [ -d "$MNT" ] || die "the stick did not mount. Unplug, replug, and rerun."
 [ -f "$MNT/alos/version" ] || die "the written stick does not look right (no /alos/version at $MNT). Rerun."
 mkdir -p "$MNT/model"
-echo "Copying the brain onto the stick (a few minutes)..."
+echo "Copying the language core onto the stick (a few minutes)..."
 cp -X "$B1" "$B2" "$MNT/model/"
 sync
 [ "$(sz "$MNT/model/brain-00001-of-00002.gguf")" = 3993201376 ] && [ "$(sz "$MNT/model/brain-00002-of-00002.gguf")" = 689872288 ] \
-  || die "brain copy on the stick has the wrong size. Rerun."
+  || die "language core copy on the stick has the wrong size. Rerun."
 make_data
 diskutil eject "$DEV" >/dev/null 2>&1 || diskutil unmountDisk "$DEV" || true
 echo "Done. $DEV is a bootable Al OS stick with a data partition, and has been ejected. Unplug it. Boot the i7 box from it and pick 'Al OS (screen)'."
