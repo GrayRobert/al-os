@@ -88,8 +88,9 @@ What goes in the image, and where it comes from:
 | BIOS loader | syslinux 6.04 from your distro's `syslinux` + `syslinux-common` |
 | Packing | `mktemplate.sh`: 5 GiB FAT32 (label ALOS), no root needed |
 
-Easiest: GitHub Actions. In the repo, Actions > build-image > Run workflow (or push a tag such as
-`v0.5`, which also publishes the image as a release asset). Takes about 15 minutes; the image is
+Easiest: GitHub Actions. In the repo, Actions > build-image > Run workflow (or push a NEW tag such as
+`v0.6`, which also publishes the image as a release asset). Never re-push an existing tag: the workflow
+replaces that release's image, so pushing `v0.5` again would overwrite the boot-tested image. Takes about 15 minutes; the image is
 the `usb-template` artifact.
 
 On your own machine (Linux x86_64 only; a Mac needs Actions or a Linux VM/box):
