@@ -71,5 +71,38 @@ installing to the internal disk (USB only for now, on purpose: nothing gets wipe
 - The boot menu has a "serial console" entry for headless use.
 - With the 7B, expect roughly 6-8 GB RAM in use; your 16 GB is comfortable.
 - "Al's brain is not on this stick" means the stick was not written fully; rerun write-usb.sh.
-- mktemplate.sh documents how the boot image was built (Alpine linux-lts kernel, Ubuntu
-  syslinux + Debian systemd-boot loaders, mtools packing; no root needed). You do not run it.
+- The boot image is built by build.sh (see BUILDING). You only need that if you want to rebuild it.
+
+## BUILDING the boot image from source
+You do not need this to use Al OS (prepare.sh downloads the ready image). It is here so anyone can
+rebuild the image from this repo alone. Everything is pinned and checksummed.
+
+What goes in the image, and where it comes from:
+| Part | Source (pinned) |
+|---|---|
+| Kernel + the 25 driver modules | Alpine v3.25 `linux-lts-7.3.7-r1.apk`, SHA-256 in build.sh |
+| Userland (busybox, musl) | Alpine `alpine-minirootfs-3.25.0-x86_64.tar.gz`, SHA-256 in build.sh |
+| Genome (PID 1) | `src/init` in this repo, packed with `mkcpio.py` (no root, no cpio tool) |
+| Llama engine | llama.cpp tag b13001, commit fb8774a79f71..., built static with AVX2/FMA by `build-llama.sh` |
+| UEFI loader | Debian `systemd-boot-efi 257.13-1~deb13u1` from snapshot.debian.org, SHA-256 in build.sh |
+| BIOS loader | syslinux 6.04 from your distro's `syslinux` + `syslinux-common` |
+| Packing | `mktemplate.sh`: 5 GiB FAT32 (label ALOS), no root needed |
+
+Easiest: GitHub Actions. In the repo, Actions > build-image > Run workflow (or push a tag such as
+`v0.5`, which also publishes the image as a release asset). Takes about 15 minutes; the image is
+the `usb-template` artifact.
+
+On your own machine (Linux x86_64 only; a Mac needs Actions or a Linux VM/box):
+1. `sudo apt-get install curl git cmake build-essential xz-utils python3 binutils fdisk dosfstools mtools syslinux syslinux-common`
+2. `./build.sh`  (about 10 min to compile llama.cpp, then under a minute to pack)
+3. It writes `usb-template.img.xz` and a `.sha256` next to it. `write-usb-mac.sh` / `write-usb.sh`
+   use that file as is.
+
+Limits, stated plainly:
+- The result is functionally the same each time but not byte-identical (timestamps).
+- Alpine drops old package versions from its mirror. If a download 404s, bump the pins at the top
+  of build.sh (version, URL, SHA-256) and the MODULES list if init needs it.
+- The first image (the one the v0.5 release carried) was built before this script existed, from
+  an Alpine kernel and llama.cpp commit that were not recorded. A rebuild uses the pinned versions
+  above, so it is a newer kernel and a different llama.cpp than what was tested in QEMU.
+- The rebuild was packed and inspected but never booted (see below).
