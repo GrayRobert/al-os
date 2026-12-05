@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds the Al OS v0.5 boot image (usb-template.img.xz) from nothing but this repo and
+# Builds the Al OS v0.6 boot image (usb-template.img.xz) from nothing but this repo and
 # pinned downloads. One command: ./build.sh   (Linux, x86_64; about 15 min the first time)
 #
 # What it does:
@@ -129,7 +129,7 @@ UI menu.c32
 PROMPT 0
 TIMEOUT 50
 DEFAULT alos
-MENU TITLE --- Al OS v0.5 ---
+MENU TITLE --- Al OS v0.6 ---
 LABEL alos
   MENU LABEL Al OS (screen)
   LINUX /boot/vmlinuz-lts
@@ -147,7 +147,7 @@ printf 'timeout 5\ndefault alos.conf\n' > stage/loader/loader.conf
 printf 'title Al OS (screen)\nlinux /boot/vmlinuz-lts\ninitrd /boot/initramfs-lts.xz\noptions console=tty0\n' > stage/loader/entries/alos.conf
 printf 'title Al OS (serial console, 115200)\nlinux /boot/vmlinuz-lts\ninitrd /boot/initramfs-lts.xz\noptions console=tty0 console=ttyS0,115200\n' > stage/loader/entries/alos-serial.conf
 install -m 755 build/llama-completion stage/alos/llama-completion
-printf 'Al OS v0.5\nkernel %s\nllama.cpp b13001\n' "$KVER" > stage/alos/version
+printf 'Al OS v0.6\nkernel %s\nllama.cpp b13001\n' "$KVER" > stage/alos/version
 
 TOTAL=$(cat stage/boot/vmlinuz-lts stage/boot/initramfs-lts.xz stage/alos/llama-completion stage/EFI/BOOT/BOOTX64.EFI stage/boot/syslinux/* | wc -c)
 [ "$TOTAL" -lt 100000000 ] || die "staged files are $TOTAL bytes; the image only keeps its first 128 MB. Raise the truncate size in mktemplate.sh."
