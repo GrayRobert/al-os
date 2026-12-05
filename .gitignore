@@ -1,6 +1,10 @@
-brain.gguf
-brain.gguf.part
-.al-initrd.img
-vmlinuz-virt
-initramfs-al.cpio
+brain/
 *.gguf
+*.cpio
+usb-template*.img*
+.al-initrd.img
+vmlinuz-*
+initramfs-*
+.syslinux-test.cfg
+.alos-test.conf
+.loader-test.conf
