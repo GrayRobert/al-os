@@ -65,7 +65,11 @@ Only the warden writes to it, and only these things:
 Saves happen on every promote, every rollback and on !kill, written to a temp copy and swapped in,
 so a power cut does not leave half a save. An unfinished fork is never saved. On boot the banner
 says `memory: ON` and Al starts with the saved skills live (rollback still works).
-Controls: `!forget` erases the saved skills (next boot starts fresh). To wipe everything, re-run
+At first boot Al greets you ("Hi, I am ALLOS, a large language operating system. You can call
+me Allen, Alice or just Al...") and asks what you would prefer. Your answer (or Enter for no
+preference) is saved in `persona` on ALOSDATA when memory is ON, put in Al's prompt, and not asked
+again. Without memory he asks every boot. `!name` changes it. The repo and project stay called Al OS.
+Controls: `!forget` erases the saved skills (next boot starts fresh; the persona answer stays). To wipe everything, re-run
 the write script. No ALOSDATA partition, or a too-big or corrupt saved state: Al starts fresh and says so.
 It does NOT persist: his chat history, anything outside skills, or a fork he has not promoted.
 Your Mac can read the partition (it shows up as ALOSDATA) under `al/` if you want to look.
@@ -87,7 +91,8 @@ checked by size against Hugging Face, not booted), the on-screen console and key
 your specific box (the drivers load in QEMU, which is not proof for your hardware), and
 installing to the internal disk (USB only for now, on purpose: nothing gets wiped).
 
-v0.6 memory. Checked off-hardware: the save/restore/forget logic ran in the real init script
+v0.6 memory and greeting. Checked off-hardware: the greeting asked, saved the answer to the data dir, a second run said "Hi again" with it, and !name re-asked and overwrote it (all in the real init script on the host shell).
+Also:  the save/restore/forget logic ran in the real init script
 (host shell, with a stand-in brain): promote saved, a second run restored generation 1 as live,
 !forget removed it. The Linux partition commands (sfdisk append + mkfs.vfat) ran on an image file
 and produced a valid second partition with the OS partition intact. The Mac partition-table edit
