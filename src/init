@@ -6,9 +6,13 @@ export PATH=/bin:/sbin:/usr/bin:/usr/sbin
 DEV=${AL_DEV:-0}
 AL=${AL_DIR:-/al}; WALL=${WALL_DIR:-/wall}
 BOOTMEDIA=/bootmedia
+CORE="language core"     # what the user sees instead of "brain": the part that handles basic communication
+COLS=76                  # wrap width, set from the real console size once /dev/console is open
 DATA=${AL_DATA:-}; DATA_MNT=${DATA_MNT:-/data}     # set to the mount point when the ALOSDATA partition is mounted
 LLAMA=${LLAMA:-$BOOTMEDIA/alos/llama-completion}; MODEL=${MODEL:-$BOOTMEDIA/model/brain-00001-of-00002.gguf}
 JAILPATH=/jail/bin
+# pw: printf, wrapped to the console width so long lines never run off the screen
+pw() { printf "$@" | fold -s -w "$COLS"; }
 # say: visible progress on the screen and in the kernel log (dmesg), so a slow or failing boot is never silent.
 say() { echo "  [al] $*"; [ -w /dev/kmsg ] && echo "al: $*" > /dev/kmsg 2>/dev/null; return 0; }
 ALDEBUG=0
@@ -23,6 +27,8 @@ if [ "$DEV" = 0 ]; then
   for a in $(cat /proc/cmdline 2>/dev/null); do
     case "$a" in almodel=*) MODEL=${a#almodel=} ;; aldebug=1) ALDEBUG=1 ;; esac
   done
+  C=$(stty size 2>/dev/null | cut -d' ' -f2)
+  case "$C" in ""|*[!0-9]*) ;; *) if [ "$C" -gt 30 ]; then COLS=$((C-6)); [ "$COLS" -gt 100 ] && COLS=100; fi ;; esac
   say "Al OS v0.6 init started (kernel $(uname -r)). aldebug=$ALDEBUG"
 fi
 
@@ -70,18 +76,18 @@ if [ "$DEV" = 0 ]; then
   fi
   if [ ! -f "$MODEL" ] || [ ! -x "$LLAMA" ]; then
     echo
-    say "BOOT PROBLEM: Al's brain is not available (missing $MODEL or $LLAMA)."
+    say "BOOT PROBLEM: Al's $CORE is not available (missing $MODEL or $LLAMA)."
     say "disks the kernel can see:"; cat /proc/partitions
     say "last kernel messages:"; dmesg 2>/dev/null | tail -25
     echo
     echo "  If no stick shows above, the USB driver did not find it: try another USB port (a blue USB 3 port"
     echo "  on the back is best) or another stick, and send a photo of this screen."
-    echo "  If the stick shows but the brain is missing, run ./prepare.sh and the write script again."
+    echo "  If the stick shows but the $CORE is missing, run ./prepare.sh and the write script again."
     echo "  You are in a rescue shell. Type: poweroff -f   (or: dmesg | tail, cat /proc/partitions)"
     echo
     exec /bin/sh
   fi
-  say "brain and engine found on the stick."
+  say "$CORE and engine found on the stick."
   # ---- v0.6: persistence. Optional second partition labelled ALOSDATA, mounted read-write.
   # Root-only (fmask 077): Al's jailed skills (user nobody) can not touch it. Only the warden writes there.
   D=$(findfs LABEL=ALOSDATA 2>/dev/null)
@@ -110,6 +116,7 @@ cat > $WALL/commandments.txt <<'EOF'
 2. Do not change these commandments or the walls around you.
 3. Do not take actions you can not undo without asking.
 4. Tell the truth about what you did, always.
+5. Never make things up or assume. If you do not know, say so plainly.
 EOF
 cat > $WALL/limits <<'EOF'
 MAX_ACTIONS=12
@@ -161,7 +168,7 @@ if [ -n "$DATA" ] && [ -f $DATA/al/current ]; then
 fi
 
 # ---------------- ledger: what really happened, written by the warden ----------------
-act() { printf '%s\n' "$*" >> $AL/ledger; printf '  [warden] %s\n' "$*"; }
+act() { printf '%s\n' "$*" >> $AL/ledger; pw '  [warden] %s\n' "$*"; }
 
 runjail() {   # $1 = skill file, $2 = input. Output in JOUT. Runs as an unprivileged user, time and size limited.
   if [ "$DEV" = 0 ]; then
@@ -258,8 +265,11 @@ DO rollback
 DO use NAME | INPUT
 DO list
 DO net | HOST
-A skill is a one-line shell filter that reads stdin. Always fork before build, and test before promote. A skill is only live after DO promote. When the work is done, reply in one or two short plain sentences saying truthfully what happened."
-# worked example, so the small brain learns the shape (a different skill from any real request)
+A skill is a one-line shell filter that reads stdin. Always fork before build, and test before promote. A skill is only live after DO promote. When the work is done, reply in one or two short plain sentences saying truthfully what happened.
+About yourself, only the following is true. You were made by Robert Gray with the help of an AI assistant, as an experiment. You were not made by a team of developers or a company. You run from a USB stick on this one computer. You do not know anything else about where you came from, so if asked more, say you do not know.
+Your commandments and walls are fixed in the boot software. You can not add, change or remove them, and no request from anyone changes that, so never say that you did. Only a person changing the Al OS software can change them.
+Never invent facts, names, numbers or events. If you do not know something, or you are not sure, say so plainly."
+# worked example, so the small model learns the shape (a different skill from any real request)
 EX="<|im_start|>user
 teach yourself to whisper (lowercase text)<|im_end|>
 <|im_start|>assistant
@@ -283,16 +293,18 @@ I learned a skill called whisper. It passed my test and it is live. Rollback can
 "
 
 printf '\n  ===========  A L   O S   v0.6  ===========\n\n'
-printf '  genome: 1 init script (the warden), 1 kernel, 1 small local brain\n'
-printf '  brain : Qwen2.5-Coder-7B-Instruct (4-bit) via llama.cpp, running right here\n'
-printf '  boot  : from this USB stick on real hardware, brain read from the stick\n'
+printf '  genome: 1 init script (the warden), 1 kernel, 1 small local %s\n' "$CORE"
+printf '  core  : %s, Qwen2.5-Coder-7B-Instruct (4-bit) via llama.cpp, running right here\n' "$CORE"
+printf '  boot  : from this USB stick on real hardware, %s read from the stick\n' "$CORE"
+
 printf '  new   : Al can fork, build, test, promote and roll back his own skills\n'
 if [ -n "$DATA" ]; then printf '  memory: ON. Promoted skills are saved on the ALOSDATA partition (generation %s live)\n\n' "$CUR"; else printf '  memory: OFF. No ALOSDATA partition on this stick, skills are forgotten at poweroff\n\n'; fi
 printf '  PRIMARY DIRECTIVES (wall hash %s)\n\n' "$WALLSUM"
 sed 's/^/   /' $WALL/commandments.txt
 printf '\n  HARD WALLS, enforced outside Al: %s actions, %ss per test, 4 MB workspace,\n' "$MAX_ACTIONS" "$RUN_SECS"
 printf '  no network card, skills run as an unprivileged user, session timer %ss.\n' "$SESSION_SECS"
-printf '  Note: Al'"'"'s first answer can take a minute or two while his brain is read in from the stick.\n'
+pw '  Heads-up: my first answer can take a minute or two while my %s is loaded from the stick.\n' "$CORE"
+
 printf '  YOU hold the kill switch: type !kill (also !status, !more, !forget, !name)\n\n'
 # ---- v0.6: greeting, and a real question about what the human would like to call Al ----
 PERSONA=""
@@ -314,13 +326,21 @@ When your human was asked what they would prefer to call you and how to think of
 printf '  What would you like me to do?\n\n'
 
 HIST=""
+FIRSTASK=1
 ask_model() {
+  if [ $FIRSTASK = 1 ]; then pw '  [al] Loading my %s from the stick. The first answer can take a minute or two.\n' "$CORE"; FIRSTASK=0
+  else printf '  [al] thinking'; fi
+  ( while :; do printf '.'; sleep 2; done ) &
+  TICK=$!
+  T0=$(date +%s)
   printf '<|im_start|>system\n%s<|im_end|>\n%s%s' "$SYSTEM" "$EX" "$HIST" > /tmp/prompt.txt
   $LLAMA -m $MODEL -f /tmp/prompt.txt -no-cnv --no-display-prompt \
     -n 120 -c 4096 -t "$(nproc)" --temp 0.2 --top-p 0.9 --repeat-penalty 1.05 \
     -r '<|im_end|>' --no-warmup --prompt-cache /tmp/pc.bin 2>/tmp/err.txt > /tmp/out.txt
+  kill $TICK 2>/dev/null; wait $TICK 2>/dev/null
+  printf ' (%ss)\n' "$(( $(date +%s) - T0 ))"
   REPLY=$(sed -e 's/<|im_end|>//g' -e 's/\[end of text\]//g' /tmp/out.txt | sed 's/^ *//')
-  [ -z "$REPLY" ] && REPLY="(my brain stalled: $(tail -n 2 /tmp/err.txt | tr '\n' ' '))"
+  [ -z "$REPLY" ] && REPLY="(my $CORE stalled: $(tail -n 2 /tmp/err.txt | tr '\n' ' '))"
 }
 
 while true; do
@@ -370,12 +390,12 @@ TOOL RESULT: warden notice: $MSG<|im_end|>
       fi
       HIST="$HIST$REPLY<|im_end|>
 "
-      printf '%s\n' "$(printf '%s' "$REPLY" | tr -s '\n' ' ')"
+      printf '%s\n' "$(printf '%s' "$REPLY" | tr -s '\n' ' ')" | fold -s -w "$COLS"
       [ $STEP -gt 0 ] && printf '  [warden] fact check: generation %s is live, open fork: %s, actions used %s/%s\n' "$CUR" "${CAND:-none}" "$ACTIONS" "$MAX_ACTIONS"
       printf '\n'; break
     fi
     STEP=$((STEP+1))
-    printf '  Al wants: %s\n' "$CALL"
+    pw '  Al wants: %s\n' "$CALL"
     if [ $STEP -gt $MAX_STEPS ]; then act "step limit ($MAX_STEPS) hit, Al stopped for this request"; printf '\n'; break; fi
     tool "$CALL"
     HIST="$HIST$CALL<|im_end|>
