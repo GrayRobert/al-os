@@ -131,7 +131,7 @@ print("src/init module list matches MODULES")
 PYEOF
 install -m 755 src/init build/rootfs/init
 # the applets init needs must exist in the userland
-for a in mktemp sh insmod findfs mount umount su timeout setsid sha256sum poweroff nproc clear awk sed grep tr cut sort uniq wc head tail rev expr tac fold cat ls cp mv rm mkdir; do
+for a in du df cp mktemp sh insmod findfs mount umount su timeout setsid sha256sum poweroff nproc clear awk sed grep tr cut sort uniq wc head tail rev expr tac fold cat ls cp mv rm mkdir; do
   [ -e "build/rootfs/bin/$a" ] || [ -e "build/rootfs/usr/bin/$a" ] || [ -e "build/rootfs/sbin/$a" ] || [ -e "build/rootfs/usr/sbin/$a" ] \
     || die "the Alpine userland has no '$a' (init needs it)"
 done
