@@ -19,7 +19,7 @@ This is early. The vision above is the direction. Here is what exists, and what 
 - v0.7: a long-term memory (a small C program on SQLite plus a local embedder) so Al can recall earlier conversations and facts. See [DESIGN-MEMORY.md](DESIGN-MEMORY.md).
 
 **Verified vs untested:**
-- The test bed is one x86-64 Chromebox. Verified on real hardware: the v0.5 image booted on the Chromebox and Al answered (slowly, and it made things up, which led to the v0.6 fixes). Nothing newer has completed a hardware boot yet. The first v0.7.1 attempt failed to mount the stick, which is fixed in v0.7.2 but not yet confirmed on hardware.
+- The test bed is one x86-64 Chromebox. Verified on real hardware: the v0.5 image booted on the Chromebox and Al answered (slowly, and it made things up, which led to the v0.6 fixes). v0.7.1 failed to mount the stick, which v0.7.2 fixed. v0.7.2 was the first v0.7 image tried on the Chromebox, and that test found the memory and display bugs fixed in v0.7.3. v0.7.3 has not been tested on hardware yet.
 - Verified off-hardware: the boot paths in QEMU, the warden logic with a real model, the stick-writing scripts' logic, and the memory engine (35 tests pass on a dev box). Details in [MEMORY-STATUS.md](MEMORY-STATUS.md) and [TESTING.md](TESTING.md).
 - Untested: v0.7.x on the Chromebox, memory extraction with the real 7B model, the Mac write script on a real Mac.
 
@@ -31,7 +31,7 @@ This is early. The vision above is the direction. Here is what exists, and what 
 
 ## Quick start: make a stick
 
-The current test image is the **v0.7.2 pre-release**: https://github.com/GrayRobert/al-os/releases/tag/v0.7.2 (about 57 MB). It includes the memory engine and the embedder model, so nothing extra downloads at first boot. v0.7.0 and v0.7.1 are superseded (v0.7.0 lacked the memory files, v0.7.1 could not mount the stick). This branch (`v0.7-memory`) is not merged into `main`, so clone it: `git clone -b v0.7-memory https://github.com/GrayRobert/al-os.git`. It is untested on hardware.
+The current test image is the **v0.7.3 pre-release**: https://github.com/GrayRobert/al-os/releases/tag/v0.7.3 (about 57 MB). It includes the memory engine and the embedder model, so nothing extra downloads at first boot. v0.7.0, v0.7.1 and v0.7.2 are superseded (v0.7.0 lacked the memory files, v0.7.1 could not mount the stick, v0.7.2 had the memory and display bugs fixed in v0.7.3). This branch (`v0.7-memory`) is not merged into `main`, so clone it: `git clone -b v0.7-memory https://github.com/GrayRobert/al-os.git`. It is untested on hardware.
 
 Commands on a Mac (details below): `./prepare.sh`, then `diskutil list external physical`, then `./write-usb-mac.sh /dev/diskN`. On Linux: `./prepare.sh`, then `sudo ./write-usb.sh /dev/sdX`. The stick gets ERASED.
 
@@ -53,7 +53,7 @@ file and the language core is two files that stay separate.
 
 Steps, in Terminal:
 1. `cd` into the Al OS folder (type `cd `, drag the folder onto the Terminal window, press Return).
-2. Download the boot image (~57 MB, from the repo's v0.7.2 release) and the language core (about 4.7 GB,
+2. Download the boot image (~57 MB, from the repo's v0.7.3 release) and the language core (about 4.7 GB,
    once, resumable) in one go: `./prepare.sh`
    If a ZIP download left it not runnable, run `chmod +x *.sh` first. It ends with a line starting `language core ready:`. If it says "download failed", run it again.
 3. Plug in the stick. If Finder shows a "disk not readable" dialog, click Ignore (never Initialize).
@@ -79,7 +79,7 @@ step 5. Windows is not supported; Linux users use `sudo ./write-usb.sh /dev/sdX`
 
 ## Try it in QEMU first, without rebooting
 `sudo ./run.sh /dev/sdX` (a window) or `sudo ./run-headless.sh /dev/sdX` (your terminal;
-it needs a serial console entry, which the v0.7.2 stick menu no longer has). Needs qemu-system-x86_64 and KVM for usable speed.
+it needs a serial console entry, which the v0.7.3 stick menu no longer has). Needs qemu-system-x86_64 and KVM for usable speed.
 
 ## What's on the stick
 One 5 GB FAT32 partition labelled ALOS: kernel + initramfs in /boot, syslinux (BIOS) and
@@ -113,7 +113,7 @@ partition (its saved skills and persona), a rewrite asks you **KEEP or WIPE**. I
 not in a terminal means KEEP. Scripted use: `--keep-memory` or `--wipe-memory` (they contradict, so using
 both is an error). The OS partition is rewritten either way; only the memory partition is kept or wiped.
 
-Adding memory to a stick written before v0.6 (the published image is the v0.7.2 pre-release): it needs the v0.7 boot image too (the memory code
+Adding memory to a stick written before v0.6 (the published image is the v0.7.3 pre-release): it needs the v0.7 boot image too (the memory code
 is in the image), so rewrite it with `./write-usb-mac.sh /dev/diskN` (erases it) after `./prepare.sh`.
 `./write-usb-mac.sh --data-only /dev/diskN` only adds the partition to a stick that already has
 the v0.7 image. To skip the partition: `ALOS_NO_DATA=1 sudo ./write-usb.sh ...` (Linux).
@@ -135,7 +135,7 @@ The fuller plan, stage by stage, is in [ROADMAP.md](ROADMAP.md).
   instead of anything tied to the model.
 
 ## Notes
-- The boot menu has two entries: "Al OS (screen)" (the default, 10 second wait) and "Al OS (debug: chatty boot)". The serial console entry was removed in v0.7.2.
+- The boot menu has two entries: "Al OS (screen)" (the default, 10 second wait) and "Al OS (debug: chatty boot)". The serial console entry was removed in v0.7.3.
 - With the 7B, expect roughly 6-8 GB RAM in use; your 16 GB is comfortable.
 - "BOOT PROBLEM: Al's language core is not available" means the stick was not written fully; rerun write-usb.sh.
 - The boot image is built by build.sh (see BUILDING). You only need that if you want to rebuild it.
