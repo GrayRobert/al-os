@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds Al's static AVX2/FMA llama.cpp binary (llama-completion) from a PINNED commit.
+# Builds Alice's static AVX2/FMA llama.cpp binary (llama-completion) from a PINNED commit.
 # Normally called by build.sh. Needs: git, cmake, gcc, g++, make, strip.
 # Usage: sh build-llama.sh [OUT_FILE [EMBED_OUT_FILE]]   (defaults: build/llama-completion, build/llama-embedding)
 # Takes ~10 min on 2 cores, ~1 GB RAM is enough. Output is ~13 MB stripped.
