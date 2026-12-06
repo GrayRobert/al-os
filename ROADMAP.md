@@ -23,7 +23,11 @@ kill switch. Booted and answered on a real Chromebox.
 - Output wraps to the screen, a "loading my language core" notice, a thinking indicator.
 - A true one-line origin, so he stops inventing one.
 
-## Stage 2: v0.7, first contact with the network (the next build)
+## Stage 2: v0.7, memory that works like a mind, and room to grow (built, untested on the real stick)
+A graph memory on ALOSDATA (SQLite, one small static program `almem`): spreading-activation recall, Hebbian strengthening, forgetting by disuse, sleep consolidation, facts that supersede without erasing, and a static Lua 5.4 for Al's later self-written code. Al's core rules stay outside anything it can edit. Design: DESIGN-MEMORY.md. Honest status: MEMORY-STATUS.md.
+Later, not in v0.7: policy generations with an eval gate (v0.7.1), image memory and a camera that recognises you with your consent (after skills), a bigger machine (see DESIGN-MEMORY.md section 18).
+
+## Stage 2b: v0.8, first contact with the network (was v0.7)
 Small on purpose. Wired Ethernet and DHCP, nothing else.
 - Network drivers in the kernel, a DHCP client at boot, a `!net` command that shows the address and
   whether he is online.
@@ -34,7 +38,7 @@ Small on purpose. Wired Ethernet and DHCP, nothing else.
 - Done when: you ask "what is the weather in Dublin" and he fetches a page and answers, and the
   ledger shows exactly what he touched.
 
-## Stage 3: v0.8, soft skills (knowing what to do with the access)
+## Stage 3: v0.9, soft skills (was v0.8) (knowing what to do with the access)
 Access without know-how is just a cable. A small set of built-in skills, each one a short script with
 a one-line description he can read:
 - search (via a public search or a configured one), read a page and summarise it, check a
@@ -45,7 +49,7 @@ a one-line description he can read:
 - Skills are plain files on ALOSDATA, so you can add your own and he can propose new ones for you
   to approve.
 
-## Stage 4: v0.9, talk to him from anywhere
+## Stage 4: v0.10, talk to him from anywhere (was v0.9; the number is a placeholder, not decided)
 A secure remote door, so you can chat like we do now, without sitting at the screen.
 - First: SSH. Key-only, no passwords, one forced command that drops you into the same chat he has on
   the console, with the same ledger and the same kill switch.
