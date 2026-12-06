@@ -426,9 +426,14 @@ static void cmd_sleep(int budget, int llm) {
   sqlite3_stmt *st = pq("SELECT n.id,n.body,n.src,s.tier FROM node n JOIN source s ON s.id=n.src WHERE n.kind='episode' AND n.consolidated=0 AND n.state='live' ORDER BY n.pinned DESC, n.salience DESC");
   long eps[500]; char *bodies[500]; long srcs[500]; char *tiers[500]; int ne = 0; while (sqlite3_step(st) == SQLITE_ROW && ne < 500) { eps[ne] = (long)sqlite3_column_int64(st, 0); bodies[ne] = strdup((const char *)sqlite3_column_text(st, 1)); srcs[ne] = (long)sqlite3_column_int64(st, 2); tiers[ne] = strdup((const char *)sqlite3_column_text(st, 3)); ne++; } sqlite3_finalize(st);
   for (int i = 0; i < ne; i++) { if (budget > 0 && difftime(time(0), t0) > budget && llm) { ledger("sleep", "time budget reached after %d episodes", i); break; }
-    rule_extract(bodies[i], eps[i], srcs[i], tiers[i]); if (llm) llm_extract(bodies[i], eps[i], srcs[i], tiers[i]);
+    rule_extract(bodies[i], eps[i], srcs[i], tiers[i]);
     sx("UPDATE node SET consolidated=1, pinned=0 WHERE id=%ld", eps[i]); sum_eps++; }
   for (int i = 0; i < ne; i++) { free(bodies[i]); free(tiers[i]); }
+  /* deep pass: the language core reads episodes it has not read yet (a high-water mark in meta, so a quick sleep before it never starves it) */
+  if (llm) { char *hws = metaget("llm_hw"); long hw = hws ? atol(hws) : 0; sqlite3_stmt *l = pq("SELECT n.id,n.body,n.src,s.tier FROM node n JOIN source s ON s.id=n.src WHERE n.kind='episode' AND n.id>%ld AND n.state='live' AND s.tier<>'al' ORDER BY n.id LIMIT 200", hw);
+    long lid[200], lsr[200]; char *lbd[200], *ltr[200]; int ln = 0; while (sqlite3_step(l) == SQLITE_ROW && ln < 200) { lid[ln] = (long)sqlite3_column_int64(l, 0); lbd[ln] = strdup((const char *)sqlite3_column_text(l, 1)); lsr[ln] = (long)sqlite3_column_int64(l, 2); ltr[ln] = strdup((const char *)sqlite3_column_text(l, 3)); ln++; } sqlite3_finalize(l);
+    for (int i = 0; i < ln; i++) { if (budget > 0 && difftime(time(0), t0) > budget) { ledger("sleep", "deep pass: time budget reached after %d episodes", i); for (int j = i; j < ln; j++) { free(lbd[j]); free(ltr[j]); } break; }
+      llm_extract(lbd[i], lid[i], lsr[i], ltr[i]); metaseti("llm_hw", lid[i]); free(lbd[i]); free(ltr[i]); } }
   /* capture: tagged edges that repeated across independent sessions (or were confirmed) move fast weight into slow weight */
   if (!abl("nocapture")) { sx("UPDATE edge SET w_slow=min(1.0,w_slow+%g*w_fast), w_fast=w_fast*(1-%g), tag=0 WHERE tag=1 AND sessions>=%d", P("capture_frac"), P("capture_frac"), (int)P("capture_sessions")); sum_cap = sqlite3_changes(db); }
   else { sx("UPDATE edge SET w_slow=min(1.0,w_slow+%g*w_fast), w_fast=w_fast*(1-%g), tag=0 WHERE tag=1", P("capture_frac"), P("capture_frac")); sum_cap = sqlite3_changes(db); }
