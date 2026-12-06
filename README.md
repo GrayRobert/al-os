@@ -2,6 +2,8 @@
 
 **New in v0.7 (built from source, NOT yet booted on real hardware):** a long-term memory on the ALOSDATA partition (`ALOSDATA/mem/mem.db`). Before each answer Al is shown a few relevant old memories, marked as data and never as instructions. Controls: `!memory`, `!memory dump`, `!sleep` (quick tidy-up), `!sleep deep` (the language core reads new memories, slow), `!right` / `!wrong` (tell it whether the last recall helped). `!forget` erases skills only and never touches memory. Nothing in the image wipes memory. Read DESIGN-MEMORY.md for how it works and MEMORY-STATUS.md for what is verified and what is not.
 
+**Which image to use:** the v0.7 image is the **v0.7.1 pre-release** (https://github.com/GrayRobert/al-os/releases/tag/v0.7.1, about 60 MB). It carries the memory engine and the bge-small embedder model, so nothing is downloaded at first boot. The v0.7.0 release is superseded: its image was missing the memory files. This branch (`v0.7-memory`) is not merged into `main`, so `git clone -b v0.7-memory https://github.com/GrayRobert/al-os.git` to get the matching scripts. Untested on hardware: the image has never been booted, and 7B memory extraction is untested. The memory engine passes 35 tests on a dev box.
+
 *(The v0.6 text below is unchanged.)*
 
 
@@ -24,7 +26,7 @@ file and the language core is two files that stay separate.
 
 Steps, in Terminal:
 1. `cd` into the Al OS folder (type `cd `, drag the folder onto the Terminal window, press Return).
-2. Download the boot image (~22 MB, from the repo's v0.6.0 release) and the language core (about 4.7 GB,
+2. Download the boot image (~60 MB, from the repo's v0.7.1 release) and the language core (about 4.7 GB,
    once, resumable) in one go: `./prepare.sh`
    If a ZIP download left it not runnable, run `chmod +x *.sh` first. It ends with a line starting `language core ready:`. If it says "download failed", run it again.
 3. Plug in the stick. If Finder shows a "disk not readable" dialog, click Ignore (never Initialize).
@@ -54,7 +56,7 @@ pick the "serial console" menu entry). Needs qemu-system-x86_64 and KVM for usab
 
 ## What's on the stick
 One 5 GB FAT32 partition labelled ALOS: kernel + initramfs in /boot, syslinux (BIOS) and
-systemd-boot (UEFI) loaders, Al's static llama.cpp binary in /alos, the language core in /model.
+systemd-boot (UEFI) loaders, Al's static llama.cpp binary in /alos (v0.7 also puts the memory engine `almem`, Lua, the `llama-embedding` binary, the two wrappers `alos-embed` and `alos-extract`, and the embedder model `embed.gguf` there), the language core in /model.
 On boot, init loads the hardware drivers, finds the stick by its label, mounts it read-only
 and runs the language core straight from the stick (mmap, so the 4.7 GB is not copied into RAM).
 The ALOS partition is mounted read-only and never written while Al runs. Al's workspace is
@@ -84,10 +86,10 @@ partition (its saved skills and persona), a rewrite asks you **KEEP or WIPE**. I
 not in a terminal means KEEP. Scripted use: `--keep-memory` or `--wipe-memory` (they contradict, so using
 both is an error). The OS partition is rewritten either way; only the memory partition is kept or wiped.
 
-Adding memory to a stick written before v0.6 (the published image is the v0.6.0 pre-release): it needs the v0.6 boot image too (the memory code
+Adding memory to a stick written before v0.6 (the published image is the v0.7.1 pre-release): it needs the v0.7 boot image too (the memory code
 is in the image), so rewrite it with `./write-usb-mac.sh /dev/diskN` (erases it) after `./prepare.sh`.
 `./write-usb-mac.sh --data-only /dev/diskN` only adds the partition to a stick that already has
-the v0.6 image. To skip the partition: `ALOS_NO_DATA=1 sudo ./write-usb.sh ...` (Linux).
+the v0.7 image. To skip the partition: `ALOS_NO_DATA=1 sudo ./write-usb.sh ...` (Linux).
 
 ## Naming
 - The OS and its persona are **ALLOS**, "a large language operating system". It is not a perfect acronym, on purpose.
