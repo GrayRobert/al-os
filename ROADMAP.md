@@ -74,6 +74,7 @@ A secure remote door, so you can chat like we do now, without sitting at the scr
 - Several Als on one network, talking to each other (with a ledger on both sides).
 - Sensors and a bit of hardware: a webcam, a GPIO pin, a printer.
 - Skills that write skills, reviewed by you before they go live.
+- Startup warm-up (idea from the owner; not needed now, a later version): load the language core during the boot and greeting sequence, with a loading animation or notice, so the first interaction is not a 2 to 3 minute wait. Same work as today, just hidden inside the startup.
 
 ## Where this bumps into the walls (honestly)
 Today's hard walls are: 12 actions, 3 seconds per test, 4 MB workspace, no network card, skills run
