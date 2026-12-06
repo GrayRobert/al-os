@@ -52,7 +52,7 @@ step 5. Windows is not supported; Linux users use `sudo ./write-usb.sh /dev/sdX`
 
 ## Try it in QEMU first, without rebooting
 `sudo ./run.sh /dev/sdX` (a window) or `sudo ./run-headless.sh /dev/sdX` (your terminal;
-pick the "serial console" menu entry). Needs qemu-system-x86_64 and KVM for usable speed.
+it needs a serial console entry, which the v0.7.2 stick menu no longer has). Needs qemu-system-x86_64 and KVM for usable speed.
 
 ## What's on the stick
 One 5 GB FAT32 partition labelled ALOS: kernel + initramfs in /boot, syslinux (BIOS) and
@@ -143,7 +143,7 @@ on a USB stick, any of write-usb-mac.sh on a Mac (diskutil/newfs_msdos steps, wh
 notices the new partition without a replug), unclean-poweroff behaviour of FAT with the sync mount.
 
 ## Notes
-- The boot menu has a "serial console" entry for headless use.
+- The boot menu has two entries: "Al OS (screen)" (the default, 10 second wait) and "Al OS (debug: chatty boot)". The serial console entry was removed in v0.7.2.
 - With the 7B, expect roughly 6-8 GB RAM in use; your 16 GB is comfortable.
 - "BOOT PROBLEM: Al's language core is not available" means the stick was not written fully; rerun write-usb.sh.
 - The boot image is built by build.sh (see BUILDING). You only need that if you want to rebuild it.
