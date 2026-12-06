@@ -12,7 +12,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: chmod +x and commit
         run: |
-          git update-index --chmod=+x build.sh build-llama.sh write-usb-mac.sh write-usb.sh prepare.sh
+          git update-index --chmod=+x build.sh build-llama.sh write-usb-mac.sh write-usb.sh prepare.sh build-mem.sh src/mem/alos-embed src/mem/alos-extract
           if git diff --cached --quiet; then echo "modes already right"; exit 0; fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
