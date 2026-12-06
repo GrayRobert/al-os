@@ -1,0 +1,12 @@
+#!/bin/sh
+# alos-embed: one text per input line -> one line of floats per text (the almem embedder contract).
+# bge-small-en-v1.5 (384 dims) through the static llama-embedding. Busybox-only: no python.
+BIN=${ALOS_EMBED_BIN:-${BOOTMEDIA:-/bootmedia}/alos/llama-embedding}
+MOD=${ALOS_EMBED_MODEL:-${BOOTMEDIA:-/bootmedia}/alos/embed.gguf}
+T=$(mktemp /tmp/embXXXXXX) || exit 1
+awk 'BEGIN{ORS=""} NR>1{print "<#sep#>"} {print}' > "$T"
+"$BIN" -m "$MOD" --pooling cls --embd-normalize 2 --embd-output-format array \
+  --embd-separator '<#sep#>' -f "$T" -t "${ALOS_EMBED_THREADS:-2}" 2>/dev/null \
+  | tr -d '\n' | sed -e 's/^\[\[//' -e 's/\]\]$//' -e 's/\],\[/\n/g' -e 's/,/ /g'
+echo
+rm -f "$T"
