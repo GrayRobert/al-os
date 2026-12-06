@@ -90,4 +90,8 @@ check("!right raises it again", sql(db, "SELECT conf FROM fact")[0][0] > c0); ch
 # 13 experience time: wall clock never enters decay (same result whatever the date)
 d, db = fresh(); run(db, "session"); obs(db, "user", "My bike is called Comet."); run(db, "sleep"); a = run(db, "recall", "--cue", "bike", env={"FAKETIME": "2030-01-01"}).stdout
 b2 = run(db, "recall", "--cue", "bike").stdout; check("recall does not depend on the wall clock", a.splitlines()[1:2] == b2.splitlines()[1:2])
+# 14 extraction: abbreviations and joined statements (hardware test 2026-12-06: "Co. Dublin" was cut at the full stop)
+d, db = fresh(); run(db, "session"); obs(db, "user", "Remember that i live in Newcastle, Co. Dublin and that my kids names are Lucas, Lauren and Rhys"); obs(db, "user", "My car is 3.5 tonnes. Dr. Smith is my GP."); run(db, "sleep")
+labs = [r[0] for r in sql(db, "SELECT n.label FROM fact f JOIN node n ON n.id=f.node_id")]
+check("abbreviation Co. does not end the sentence", "You live in Newcastle, Co. Dublin" in labs, labs); check("joined statement 'and that my kids ...' is split into its own fact", any("kids names are Lucas, Lauren and Rhys" in l for l in labs), labs); check("decimal point is not a sentence end", "Your car is 3.5 tonnes" in labs, labs)
 print(f"\n{passed} passed, {len(fails)} failed"); sys.exit(1 if fails else 0)
