@@ -1,4 +1,4 @@
-/* almem: Al OS memory construct ("the Lattice"), schema v1. See DESIGN-MEMORY.md.
+/* almem: AL-OS memory construct ("the Lattice"), schema v1. See DESIGN-MEMORY.md.
  * Static C + SQLite amalgamation. Called by init (root) on the ALOSDATA partition.
  * Usage: almem [--db FILE] COMMAND ...   (commands in usage() below)
  * Memory is data, never instructions. Episodes are append-only; there is no wipe command. */
@@ -127,7 +127,7 @@ static void open_db(int create) {
   if (sqlite3_open(DBPATH, &db) != SQLITE_OK) die("cannot open database");
   sx("PRAGMA locking_mode=EXCLUSIVE"); sx("PRAGMA journal_mode=DELETE"); sx("PRAGMA synchronous=FULL"); sx("PRAGMA temp_store=MEMORY");
   long ver = q1("PRAGMA user_version");
-  if (ver > SCHEMA_VERSION) { fprintf(stderr, "almem: this memory is schema version %ld, newer than this build understands (%d). Nothing was changed. Use a newer Al OS image.\n", ver, SCHEMA_VERSION); exit(3); }
+  if (ver > SCHEMA_VERSION) { fprintf(stderr, "almem: this memory is schema version %ld, newer than this build understands (%d). Nothing was changed. Use a newer AL-OS image.\n", ver, SCHEMA_VERSION); exit(3); }
   if (exists && ver >= 1) { sqlite3_stmt *st = pq("PRAGMA quick_check"); int ok = sqlite3_step(st) == SQLITE_ROW && !strcmp((const char *)sqlite3_column_text(st, 0), "ok"); sqlite3_finalize(st);
     if (!ok) { fprintf(stderr, "almem: memory file failed its integrity check. It is NOT being wiped. Use 'almem recover' to restore the last backup (the damaged file is kept).\n"); exit(4); } }
   if (ver < 1) { sx("BEGIN"); sx("%s", SCHEMA_SQL); sx("PRAGMA user_version=%d", SCHEMA_VERSION);
@@ -214,7 +214,7 @@ static int cmd_observe(const char *who, const char *uri, const char *domain, con
   long src = add_source(tier, uri, dom, text);
   long ep = new_node(K_EP, "", text, v, src, who, sal, tier_ceiling(tier));
   int pin = has_cue(text, REMEMBER); if (pin) sx("UPDATE node SET pinned=1 WHERE id=%ld", ep);
-  if (!strcmp(tier, "al")) sx("UPDATE node SET consolidated=1 WHERE id=%ld", ep); /* source monitoring: Al's own words are never extracted into facts */
+  if (!strcmp(tier, "al")) sx("UPDATE node SET consolidated=1 WHERE id=%ld", ep); /* source monitoring: Alice's own words are never extracted into facts */
   /* level-0 concepts and mention edges */
   char terms[16][100]; int nt = cap_terms(text, terms, 16); long cids[16]; int nc = 0;
   for (int i = 0; i < nt; i++) { long c = get_concept(terms[i], src); if (c >= 0) { cids[nc++] = c; edge_add(ep, c, "mention", 0, .3, 0); touch_node(c); } }
@@ -470,7 +470,7 @@ static void cmd_feedback(int good) {
   char *ls = metaget("last_shown"); if (!ls || !*ls) { puts("nothing was recalled recently, nothing to adjust"); return; } sx("BEGIN"); TICK++;
   if (good) { sx("UPDATE fact SET conf=min(conf+0.1,0.95), status=CASE WHEN status='disputed' THEN status ELSE status END WHERE node_id IN (%s)", ls);
     sx("UPDATE edge SET sessions=sessions+1, tag=1, tag_epoch=%ld WHERE a IN (%s) AND b IN (%s)", EPOCH, ls, ls); sx("UPDATE node SET trust=min(0.95,trust+0.05) WHERE id IN (%s) AND kind='fact'", ls);
-    /* an Al-sourced fact that the human confirms may leave the 'al' ceiling */ ledger("feedback", "good on %s", ls); puts("noted: those memories are strengthened"); }
+    /* an Alice-sourced fact that the human confirms may leave the 'al' ceiling */ ledger("feedback", "good on %s", ls); puts("noted: those memories are strengthened"); }
   else { sx("UPDATE fact SET conf=max(conf-0.2,0.0) WHERE node_id IN (%s)", ls); sx("UPDATE fact SET status='disputed' WHERE node_id IN (%s) AND conf<0.3 AND valid_to IS NULL", ls);
     sx("UPDATE edge SET w_fast=max(0,w_fast-0.1) WHERE a IN (%s) AND b IN (%s)", ls, ls); ledger("feedback", "bad on %s", ls); puts("noted: those memories are weakened and low-confidence facts are marked disputed"); }
   save_clock(); sx("COMMIT"); free(ls); }
