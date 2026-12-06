@@ -1,4 +1,4 @@
-# Al OS roadmap
+# AL-OS roadmap
 
 ## North star
 The end goal is an AI-first OS that does not know its purpose, but can be given one, and builds the
@@ -6,10 +6,10 @@ skills it needs to fulfil it. That can sound scary, so the job is to make sure i
 rules and that we have alignment. Alignment here comes from enforcement outside the model (the walls,
 the kill switch, the ledger), not from trusting what the model says.
 
-Where ALLOS (Allen, Alice, Al) is going. Each stage is small enough to build and boot on its own,
+Where AL-OS (the model is called Alice) is going. Each stage is small enough to build and boot on its own,
 and each ends with something you can do with him that you could not do before.
 
-The big picture: right now Al can think and run a few tiny skills. To be useful out of the box he
+The big picture: right now Alice can think and run a few tiny skills. To be useful out of the box he
 needs to reach the world, know what to do once he is there, and let you talk to him from anywhere.
 The tricky part is doing that without breaking the thing that makes him trustworthy: the hard walls.
 
@@ -18,13 +18,13 @@ Boots from a USB stick, loads the language core, talks, runs skills inside hard 
 kill switch. Booted and answered on a real Chromebox.
 
 ## Stage 1: v0.6, memory and manners (built, being booted)
-- ALOSDATA partition: he keeps his name, preferences, notes and learned skills across reboots.
+- ALOSDATA partition: Alice keeps preferences, notes and learned skills across reboots.
 - Five directives, the fifth being "never make things up, say when you do not know".
 - Output wraps to the screen, a "loading my language core" notice, a thinking indicator.
 - A true one-line origin, so he stops inventing one.
 
 ## Stage 2: v0.7, memory that works like a mind, and room to grow (built, untested on the real stick)
-A graph memory on ALOSDATA (SQLite, one small static program `almem`): spreading-activation recall, Hebbian strengthening, forgetting by disuse, sleep consolidation, facts that supersede without erasing, and a static Lua 5.4 for Al's later self-written code. Al's core rules stay outside anything it can edit. Design: DESIGN-MEMORY.md. Honest status: MEMORY-STATUS.md.
+A graph memory on ALOSDATA (SQLite, one small static program `almem`): spreading-activation recall, Hebbian strengthening, forgetting by disuse, sleep consolidation, facts that supersede without erasing, and a static Lua 5.4 for Alice's later self-written code. Alice's core rules stay outside anything it can edit. Design: DESIGN-MEMORY.md. Honest status: MEMORY-STATUS.md.
 Later, not in v0.7: policy generations with an eval gate (v0.7.1), image memory and a camera that recognises you with your consent (after skills), a bigger machine (see DESIGN-MEMORY.md section 18).
 
 ## Stage 2b: v0.8, first contact with the network (was v0.7)
@@ -60,7 +60,7 @@ A secure remote door, so you can chat like we do now, without sitting at the scr
 - `!kill` works remotely too.
 
 ## Stage 5: v1.0, usable out of the box
-- First-boot wizard: Wi-Fi, who he talks to, his name, the write-to-stick checks.
+- First-boot wizard: Wi-Fi, who it talks to, the write-to-stick checks.
 - Wi-Fi support (firmware blobs are the awkward part).
 - Updates: he tells you a new image exists, you decide.
 - A "what did you do today" summary from the ledger, in plain words.
@@ -83,7 +83,7 @@ Today's hard walls are: 12 actions, 3 seconds per test, 4 MB workspace, no netwo
 as an unprivileged user, and a session timer. Some of the stages above lean on them:
 - **"No network card."** Stage 2 changes this wall on purpose. The honest version is: the wall
   becomes "network is off unless you switch it on, and only HTTP GET is allowed". The boot banner and
-  the wall hash have to say so, so you can see it changed. Enforcement lives outside Al, in the
+  the wall hash have to say so, so you can see it changed. Enforcement lives outside Alice, in the
   kernel and firewall rules set by init before he can run anything: block everything except outbound
   port 80/443 from one dedicated fetch user.
 - **Unprivileged skills.** A fetch skill needs the network; ordinary skills should not. So only the
@@ -92,7 +92,7 @@ as an unprivileged user, and a session timer. Some of the stages above lean on t
   raise them per skill, in the skill's declared limits and visible in the ledger, than to loosen
   them globally.
 - **Remote chat.** A remote door is a new way in. Stage 4 keeps the kill switch and ledger identical on
-  both doors, and the allow-list lives in the boot image or on ALOSDATA, never in anything Al can edit.
+  both doors, and the allow-list lives in the boot image or on ALOSDATA, never in anything Alice can edit.
 - **Directives.** More power means directive 3 (nothing irreversible without asking) matters more.
   Anything beyond read-only network access, such as POST, sending messages as you, or spending money,
   should need a yes from you each time, shown plainly.
