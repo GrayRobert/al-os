@@ -61,3 +61,7 @@ with a real Qwen2.5-Coder-1.5B stand-in on host (it searched when asked, and sti
 locally (CI does it); the shipped userland was checked by unpacking the same pinned packages and loading wpa_supplicant and openssl.
 NOT verified: the Intel 7265 association (driver, firmware load, regulatory domain, 5 GHz), udhcpc and ntpd on that link, `read`
 with echo off on the real console, the 7B choosing to search, and any of it on real hardware.
+
+## 7. Revision proposed (design only): policy and firewalls instead of per-request approval
+
+Rob (2026-12-06) does not want to approve every fetch or question. Section 4's human `y` / `a` gate on every request is to be replaced, in a later version, by the Gate and Courier split and the policy in DESIGN-ASK.md section 3: provider and host allowlist, https and certificate checks, outbound scrubber, length limits, quotas, a kill switch (`!net off`), a human-readable ledger (`!log`), untrusted wrapping with taint rules, and no skill promotion without tests. Fetching an unlisted host is allowed only when the human's own message contained it; standing additions are made once with `!allow host`. Query strings and fragments are stripped except for allowlisted search endpoints. v0.8.1 as published still asks for approval on every request; nothing in this section is built. Residual risks are listed in DESIGN-ASK.md section 3.6 and include paraphrase leaks that string matching cannot catch.
