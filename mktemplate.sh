@@ -5,7 +5,7 @@
 # (mcopy/mmd), syslinux 6.04, xz. stage/ must hold:
 #   boot/vmlinuz-lts, boot/initramfs-lts.xz, boot/syslinux/{syslinux.cfg,*.c32},
 #   EFI/BOOT/BOOTX64.EFI, loader/loader.conf, loader/entries/*.conf,
-#   alos/{llama-completion,version,almem,lua,llama-embedding,alos-embed,alos-extract,embed.gguf}, mbr.bin (the 440-byte syslinux MBR)
+#   alos/{llama-completion,version,almem,lua,llama-embedding,alos-embed,alos-extract,embed.gguf,alvault}, mbr.bin (the 440-byte syslinux MBR)
 # Usage: sh mktemplate.sh [serial]   (the "serial" variant is the QEMU test build)
 set -e
 MODE=${1:-screen}
@@ -25,7 +25,7 @@ mcopy $M stage/boot/syslinux/*.c32 ::/boot/syslinux/
 mcopy $M stage/EFI/BOOT/BOOTX64.EFI ::/EFI/BOOT/
 mcopy $M stage/loader/loader.conf ::/loader/
 mcopy $M stage/loader/entries/*.conf ::/loader/entries/
-for f in llama-completion version almem lua llama-embedding alos-embed alos-extract embed.gguf; do
+for f in llama-completion version almem lua llama-embedding alos-embed alos-extract embed.gguf alvault; do
   [ -f "stage/alos/$f" ] || { echo "mktemplate.sh: stage/alos/$f is missing" >&2; exit 1; }
   mcopy $M "stage/alos/$f" ::/alos/
 done
