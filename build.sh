@@ -30,8 +30,8 @@ SDB=systemd-boot-efi_257.13-1~deb13u1_amd64.deb
 SDB_URL="https://snapshot.debian.org/archive/debian/20261204T000000Z/pool/main/s/systemd/$SDB"
 SDB_SHA=390ecdcef9bbb753f51bb6d8f696bdae2f1dbedde7239c49ccb2512f137a8933
 # llama.cpp is pinned inside build-llama.sh (tag b13001, commit fb8774a7...).
-# The 25 modules init loads, in order. init insmods these by name; build.sh checks the order.
-MODULES="usb-common usbcore xhci-hcd xhci-pci ehci-hcd ehci-pci scsi_common scsi_mod usb-storage uas sd_mod libata libahci ahci hwmon nvme-core nvme fat vfat nls_cp437 nls_iso8859-1 nls_utf8 hid hid-generic usbhid"
+# The 26 modules init loads, in order. init insmods these by name; build.sh checks the order.
+MODULES="usb-common usbcore xhci-hcd xhci-pci ehci-hcd ehci-pci scsi_common scsi_mod usb-storage uas sd_mod libata libahci ahci hwmon nvme-core nvme fat vfat nls_ascii nls_cp437 nls_iso8859-1 nls_utf8 hid hid-generic usbhid"
 # ----------------------------------------------------------------------------------
 
 [ "$(uname -s)" = Linux ] || die "build on Linux x86_64 (use the GitHub Actions workflow if you are on a Mac)"
@@ -71,6 +71,21 @@ tar -xzf "$DL/$KERNEL" -C build/kernel 2>/dev/null || true     # the leading sig
 KVER=$(ls build/kernel/lib/modules | head -1)
 [ -f build/kernel/boot/vmlinuz-lts ] && [ -n "$KVER" ] || die "kernel package did not contain boot/vmlinuz-lts and modules"
 cp build/kernel/boot/vmlinuz-lts stage/boot/vmlinuz-lts
+# The kernel mounts FAT with its default iocharset and codepage unless told otherwise. If those NLS tables are modules,
+# init must load them first, or every vfat mount fails ("IO charset ascii not found"). v0.7.0 and v0.7.1 missed nls_ascii.
+KCFG=$(ls build/kernel/boot/config-* 2>/dev/null | head -1)
+[ -n "$KCFG" ] || die "the kernel package has no boot/config-*; cannot check the FAT default charset"
+for kv in "FAT_DEFAULT_IOCHARSET:nls_" "FAT_DEFAULT_CODEPAGE:nls_cp"; do
+  OPT=${kv%%:*}; PFX=${kv#*:}
+  VAL=$(sed -n "s/^CONFIG_$OPT=\"\{0,1\}\([^\"]*\)\"\{0,1\}\$/\1/p" "$KCFG")
+  [ -n "$VAL" ] || die "CONFIG_$OPT is not set in $KCFG"
+  NLSCFG=CONFIG_NLS_$(printf %s "$VAL" | tr 'a-z-' 'A-Z_'); [ "$OPT" = FAT_DEFAULT_CODEPAGE ] && NLSCFG=CONFIG_NLS_CODEPAGE_$VAL
+  case "$(sed -n "s/^$NLSCFG=//p" "$KCFG")" in
+    y) echo "FAT $OPT=$VAL is built into the kernel" ;;
+    m) case " $MODULES " in *" $PFX$VAL "*) echo "FAT $OPT=$VAL: $PFX$VAL is in MODULES" ;; *) die "the kernel's FAT default ($OPT=$VAL) is the module $PFX$VAL, which is not in MODULES. vfat mounts would fail." ;; esac ;;
+    *) die "kernel config has no $NLSCFG; cannot tell if the FAT default $OPT=$VAL is available" ;;
+  esac
+done
 
 # initramfs: Alpine userland (busybox + musl) + modules + the genome
 tar -xzf "$DL/$ROOTFS" -C build/rootfs --no-same-owner
