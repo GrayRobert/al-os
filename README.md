@@ -15,16 +15,16 @@ This is early. The vision above is the direction. Here is what exists, and what 
 **Built and working off-hardware (the real-hardware status is in the next list):**
 - Boots from a USB stick (BIOS and UEFI, checked in QEMU), mounts it, and loads a local 7B language core (Qwen2.5-Coder-7B-Instruct, 4-bit, run by llama.cpp). No cloud, no network.
 - A tiny init script is the whole OS "genome". It enforces five primary directives and hard walls (12 actions, 3 seconds per test, a 4 MB workspace, skills run as an unprivileged user, a session timer, no network) and gives you a kill switch and a ledger of what it did.
-- Al can write small skills, test them inside those walls, and have a warden promote them, with rollback. Skills survive reboots on a second partition (ALOSDATA).
-- v0.7: a long-term memory (a small C program on SQLite plus a local embedder) so Al can recall earlier conversations and facts. See [DESIGN-MEMORY.md](DESIGN-MEMORY.md).
+- Alice can write small skills, test them inside those walls, and have a warden promote them, with rollback. Skills survive reboots on a second partition (ALOSDATA).
+- v0.7: a long-term memory (a small C program on SQLite plus a local embedder) so Alice can recall earlier conversations and facts. See [DESIGN-MEMORY.md](DESIGN-MEMORY.md).
 
 **Verified vs untested:**
-- The test bed is one x86-64 Chromebox. Verified on real hardware: the v0.5 image booted on the Chromebox and Al answered (slowly, and it made things up, which led to the v0.6 fixes). v0.7.1 failed to mount the stick, which v0.7.2 fixed. v0.7.2 was the first v0.7 image tried on the Chromebox, and that test found the memory and display bugs fixed in v0.7.3. v0.7.3 has not been tested on hardware yet.
+- The test bed is one x86-64 Chromebox. Verified on real hardware: the v0.5 image booted on the Chromebox and Alice answered (slowly, and it made things up, which led to the v0.6 fixes). v0.7.1 failed to mount the stick, which v0.7.2 fixed. v0.7.2 was the first v0.7 image tried on the Chromebox, and that test found the memory and display bugs fixed in v0.7.3. v0.7.3 has not been tested on hardware yet.
 - Verified off-hardware: the boot paths in QEMU, the warden logic with a real model, the stick-writing scripts' logic, and the memory engine (35 tests pass on a dev box). Details in [MEMORY-STATUS.md](MEMORY-STATUS.md) and [TESTING.md](TESTING.md).
 - Untested: v0.7.x on the Chromebox, memory extraction with the real 7B model, the Mac write script on a real Mac.
 
 **Not built yet (direction, not current capability):**
-- Self-improvement beyond small skills. Today Al builds skills inside strict walls. He does not rewrite his own core programming, and the commandments are fixed by design.
+- Self-improvement beyond small skills. Today Alice builds skills inside strict walls. He does not rewrite his own core programming, and the commandments are fixed by design.
 - Portability to "any hardware". It is x86-64 only and has been tried on one machine.
 - Bring-your-own model. The engine is llama.cpp, so other GGUF models should load in principle, but only Qwen2.5-Coder-7B is wired up and tested, and swapping it is not a supported step yet.
 - Network access, the soft skills, remote chat and the rest of the plan are in [ROADMAP.md](ROADMAP.md).
@@ -36,7 +36,7 @@ The current test image is the **v0.7.3 pre-release**: https://github.com/GrayRob
 Commands on a Mac (details below): `./prepare.sh`, then `diskutil list external physical`, then `./write-usb-mac.sh /dev/diskN`. On Linux: `./prepare.sh`, then `sudo ./write-usb.sh /dev/sdX`. The stick gets ERASED.
 
 ## What v0.7 added
-A long-term memory on the ALOSDATA partition (`ALOSDATA/mem/mem.db`). Before each answer Al is shown a few relevant old memories, marked as data and never as instructions. Controls: `!memory`, `!memory dump`, `!sleep` (quick tidy-up), `!sleep deep` (the language core reads new memories, slow), `!right` / `!wrong` (tell it whether the last recall helped). `!forget` erases skills only and never touches memory. Nothing in the image wipes memory.
+A long-term memory on the ALOSDATA partition (`ALOSDATA/mem/mem.db`). Before each answer Alice is shown a few relevant old memories, marked as data and never as instructions. Controls: `!memory`, `!memory dump`, `!sleep` (quick tidy-up), `!sleep deep` (the language core reads new memories, slow), `!right` / `!wrong` (tell it whether the last recall helped). `!forget` erases skills only and never touches memory. Nothing in the image wipes memory.
 
 ## Make a stick on a Mac (Intel or Apple Silicon)
 Not tested on a Mac. The Mac script was written from Apple's documented `diskutil` and `dd`
@@ -44,7 +44,7 @@ behaviour and checked for syntax and parsing only. It has never run against a re
 treat the first run as the test and read each prompt. The stick gets ERASED: use one with
 nothing you want on it.
 
-You need: an 8 GB or bigger USB stick (a USB-C adapter if your Mac has no USB-A), the Al OS
+You need: an 8 GB or bigger USB stick (a USB-C adapter if your Mac has no USB-A), the AL-OS
 folder (download the ZIP from the green Code button on https://github.com/GrayRobert/al-os, or
 `git clone` it), ~5 GB free disk space, and internet. Stock macOS has `curl`, `dd`,
 `diskutil`. For the `.xz` file it also needs `xz` or `bsdcat`; if the script says "no xz found",
@@ -52,7 +52,7 @@ run `brew install xz` once (Homebrew: https://brew.sh). There is no join step: t
 file and the language core is two files that stay separate.
 
 Steps, in Terminal:
-1. `cd` into the Al OS folder (type `cd `, drag the folder onto the Terminal window, press Return).
+1. `cd` into the AL-OS folder (type `cd `, drag the folder onto the Terminal window, press Return).
 2. Download the boot image (~57 MB, from the repo's v0.7.3 release) and the language core (about 4.7 GB,
    once, resumable) in one go: `./prepare.sh`
    If a ZIP download left it not runnable, run `chmod +x *.sh` first. It ends with a line starting `language core ready:`. If it says "download failed", run it again.
@@ -70,10 +70,10 @@ Steps, in Terminal:
    Privacy & Security > Full Disk Access (and Removable Volumes if listed), reopen Terminal, rerun.
 6. Unplug the stick, plug it into the i7 box and power on. Press the boot-menu key straight
    away (commonly F12, F10, F8, Esc or F11, depending on the maker) and pick the USB stick. If it
-   appears as both a "UEFI" and a plain entry, either works. Choose "Al OS (screen)".
+   appears as both a "UEFI" and a plain entry, either works. Choose "AL-OS (screen)".
 
 If it goes wrong: "usb-template.img.xz is missing": run `./prepare.sh` again (it fetches it). "language core is not fully downloaded": redo step 2. "macOS cannot see the new partition" or
-"did not mount": unplug, replug, rerun step 5. "BOOT PROBLEM: Al's language core is not available" at boot: rerun
+"did not mount": unplug, replug, rerun step 5. "BOOT PROBLEM: Alice's language core is not available" at boot: rerun
 step 5. Windows is not supported; Linux users use `sudo ./write-usb.sh /dev/sdX` after
 `./prepare.sh` (same checks, `lsblk -d -o NAME,SIZE,MODEL,TRAN` to find the stick).
 
@@ -83,33 +83,31 @@ it needs a serial console entry, which the v0.7.3 stick menu no longer has). Nee
 
 ## What's on the stick
 One 5 GB FAT32 partition labelled ALOS: kernel + initramfs in /boot, syslinux (BIOS) and
-systemd-boot (UEFI) loaders, Al's static llama.cpp binary in /alos (v0.7 also puts the memory engine `almem`, Lua, the `llama-embedding` binary, the two wrappers `alos-embed` and `alos-extract`, and the embedder model `embed.gguf` there), the language core in /model.
+systemd-boot (UEFI) loaders, Alice's static llama.cpp binary in /alos (v0.7 also puts the memory engine `almem`, Lua, the `llama-embedding` binary, the two wrappers `alos-embed` and `alos-extract`, and the embedder model `embed.gguf` there), the language core in /model.
 On boot, init loads the hardware drivers, finds the stick by its label, mounts it read-only
 and runs the language core straight from the stick (mmap, so the 4.7 GB is not copied into RAM).
-The ALOS partition is mounted read-only and never written while Al runs. Al's workspace is
+The ALOS partition is mounted read-only and never written while Alice runs. Alice's workspace is
 still a 4 MB RAM disk, wiped every boot. What survives is on a second partition (see Memory).
 
 ## Memory (new in v0.6)
 The stick has a second FAT32 partition labelled ALOSDATA, in the space after the 5 GiB OS
 partition (up to 32 GiB, at least 512 MB free needed). write-usb.sh / write-usb-mac.sh create it.
-It is mounted read-write at boot, readable only by root, so Al's sandboxed skills cannot touch it.
+It is mounted read-write at boot, readable only by root, so Alice's sandboxed skills cannot touch it.
 Only the warden writes to it, and only these things:
-- every skill generation Al has built, which one is live, and the rollback stack
-- the ledger (the record of what Al actually did)
+- every skill generation Alice has built, which one is live, and the rollback stack
+- the ledger (the record of what Alice actually did)
 Saves happen on every promote, every rollback and on !kill, written to a temp copy and swapped in,
 so a power cut does not leave half a save. An unfinished fork is never saved. On boot the banner
-says `memory: ON` and Al starts with the saved skills live (rollback still works).
-At first boot Al greets you ("Hi, I am ALLOS, a large language operating system. You can call
-me Allen, Alice or just Al...") and asks what you would prefer. Your answer (or Enter for no
-preference) is saved in `persona` on ALOSDATA when memory is ON, put in Al's prompt, and not asked
-again. Without memory he asks every boot. `!name` changes it. The repo and project stay called Al OS.
-Controls: `!forget` erases the saved skills (next boot starts fresh; the persona answer stays). To wipe everything, re-run
-the write script. No ALOSDATA partition, or a too-big or corrupt saved state: Al starts fresh and says so.
+says `memory: ON` and Alice starts with the saved skills live (rollback still works).
+At boot Alice greets you ("Hi, I am a large language operating system AL-OS, but you can call me Alice.").
+It no longer asks what to call it. An old `persona` file on ALOSDATA from earlier versions is ignored (harmless).
+Controls: `!forget` erases the saved skills (next boot starts fresh; long-term memory stays). To wipe everything, re-run
+the write script. No ALOSDATA partition, or a too-big or corrupt saved state: Alice starts fresh and says so.
 It does NOT persist: his chat history, anything outside skills, or a fork he has not promoted.
 Your Mac can read the partition (it shows up as ALOSDATA) under `al/` if you want to look.
 
 The write scripts create the memory partition only if it is absent. If the stick already has an ALOSDATA
-partition (its saved skills and persona), a rewrite asks you **KEEP or WIPE**. It is never wiped silently:
+partition (its saved skills and memory), a rewrite asks you **KEEP or WIPE**. It is never wiped silently:
 not in a terminal means KEEP. Scripted use: `--keep-memory` or `--wipe-memory` (they contradict, so using
 both is an error). The OS partition is rewritten either way; only the memory partition is kept or wiped.
 
@@ -119,9 +117,9 @@ is in the image), so rewrite it with `./write-usb-mac.sh /dev/diskN` (erases it)
 the v0.7 image. To skip the partition: `ALOS_NO_DATA=1 sudo ./write-usb.sh ...` (Linux).
 
 ## Naming
-- The OS and its persona are **ALLOS**, "a large language operating system". It is not a perfect acronym, on purpose.
-- The repo and project stay **Al OS** / **AL-OS**.
-- It answers to **Allen**, **Alice** or **Al**. It has no gender, so you can pick one for it, or not.
+- The software is **AL-OS** (pronounced "Alice"): "a large language operating system". It is not a perfect acronym, on purpose.
+- By convention the model is called **Alice**, unless a sentence is about the software itself, which is **AL-OS**.
+  So: Alice is the model, AL-OS is the software around it. The repo keeps the name `al-os`.
 - The model is the **language core**, not the "brain". It is only the part that handles basic communication,
   and it may become ephemeral later, with its memory persisted separately. Files and folders still say `brain`.
 
@@ -135,13 +133,13 @@ The fuller plan, stage by stage, is in [ROADMAP.md](ROADMAP.md).
   instead of anything tied to the model.
 
 ## Notes
-- The boot menu has two entries: "Al OS (screen)" (the default, 10 second wait) and "Al OS (debug: chatty boot)". The serial console entry was removed in v0.7.3.
+- The boot menu has two entries: "AL-OS (screen)" (the default, 10 second wait) and "AL-OS (debug: chatty boot)". The serial console entry was removed in v0.7.3.
 - With the 7B, expect roughly 6-8 GB RAM in use; your 16 GB is comfortable.
-- "BOOT PROBLEM: Al's language core is not available" means the stick was not written fully; rerun write-usb.sh.
+- "BOOT PROBLEM: Alice's language core is not available" means the stick was not written fully; rerun write-usb.sh.
 - The boot image is built by build.sh (see BUILDING). You only need that if you want to rebuild it.
 
 ## BUILDING the boot image from source
-You do not need this to use Al OS (prepare.sh downloads the ready image). It is here so anyone can
+You do not need this to use AL-OS (prepare.sh downloads the ready image). It is here so anyone can
 rebuild the image from this repo alone. Everything is pinned and checksummed.
 
 What goes in the image, and where it comes from:
