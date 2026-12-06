@@ -116,6 +116,13 @@ is in the image), so rewrite it with `./write-usb-mac.sh /dev/diskN` (erases it)
 `./write-usb-mac.sh --data-only /dev/diskN` only adds the partition to a stick that already has
 the v0.7 image. To skip the partition: `ALOS_NO_DATA=1 sudo ./write-usb.sh ...` (Linux).
 
+## WiFi, web and the vault (v0.8, untested on real hardware)
+At boot Alice's OS asks for your WiFi name and password (hidden). If you choose a master password it keeps them in an
+encrypted vault on ALOSDATA (`vault/vault.bin`); next boot you only type the master password. `!wifi` connects later,
+`!wifi forget` removes the saved network. Only the OS touches the network. Alice asks with `DO search` (Wikipedia) or
+`DO fetch | https://...`, you approve each page, and what comes back is shown to her as untrusted data. See
+`DESIGN-NETWORK.md` for what the vault does and does not protect.
+
 ## Naming
 - The software is **AL-OS** (pronounced "Alice"): "a large language operating system". It is not a perfect acronym, on purpose.
 - By convention the model is called **Alice**, unless a sentence is about the software itself, which is **AL-OS**.
