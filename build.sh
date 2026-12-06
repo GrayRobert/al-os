@@ -168,7 +168,9 @@ install -m 755 build/llama-completion stage/alos/llama-completion
 install -m 755 build/mem/almem build/mem/lua build/llama-embedding stage/alos/
 install -m 755 src/mem/alos-embed src/mem/alos-extract stage/alos/
 install -m 644 build/mem/embed.gguf stage/alos/embed.gguf
-printf 'AL-OS v0.7\nkernel %s\nllama.cpp b13001\nsqlite 3.54.1\nlua 5.4.9\nembedder bge-small-en-v1.5 Q8_0\n' "$KVER" > stage/alos/version
+# the version file names the release tag when CI builds one (v0.7.N), else plain v0.7
+case "${GITHUB_REF_NAME:-}" in v0.7.[0-9]*) ALVER=$GITHUB_REF_NAME ;; *) ALVER=v0.7 ;; esac
+printf 'AL-OS %s\nkernel %s\nllama.cpp b13001\nsqlite 3.54.1\nlua 5.4.9\nembedder bge-small-en-v1.5 Q8_0\n' "$ALVER" "$KVER" > stage/alos/version
 
 TOTAL=$(cat stage/boot/vmlinuz-lts stage/boot/initramfs-lts.xz stage/alos/llama-completion stage/alos/almem stage/alos/lua stage/alos/llama-embedding stage/alos/embed.gguf stage/EFI/BOOT/BOOTX64.EFI stage/boot/syslinux/* | wc -c)
 [ "$TOTAL" -lt 100000000 ] || die "staged files are $TOTAL bytes; the image only keeps its first 128 MB. Raise the truncate size in mktemplate.sh."
