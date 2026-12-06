@@ -22,7 +22,7 @@ This is early. The vision above is the direction. Here is what exists, and what 
 
 **Verified vs untested:**
 - The test bed is one x86-64 Chromebox. Verified on real hardware: the v0.5 image booted on the Chromebox and Al answered (slowly, and it made things up, which led to the v0.6 fixes). Nothing newer has completed a hardware boot yet. The first v0.7.1 attempt failed to mount the stick, which is fixed in v0.7.2 but not yet confirmed on hardware.
-- Verified off-hardware: the boot paths in QEMU, the warden logic with a real model, the stick-writing scripts' logic, and the memory engine (35 tests pass on a dev box). Details in [MEMORY-STATUS.md](MEMORY-STATUS.md) and the verified-vs-untested section below.
+- Verified off-hardware: the boot paths in QEMU, the warden logic with a real model, the stick-writing scripts' logic, and the memory engine (35 tests pass on a dev box). Details in [MEMORY-STATUS.md](MEMORY-STATUS.md) and [TESTING.md](TESTING.md).
 - Untested: v0.7.x on the Chromebox, memory extraction with the real 7B model, the Mac write script on a real Mac.
 
 **Not built yet (direction, not current capability):**
@@ -127,49 +127,14 @@ the v0.7 image. To skip the partition: `ALOS_NO_DATA=1 sudo ./write-usb.sh ...` 
 - The model is the **language core**, not the "brain". It is only the part that handles basic communication,
   and it may become ephemeral later, with its memory persisted separately. Files and folders still say `brain`.
 
-## What changed after the first real-hardware run
-v0.5 booted and answered on a real Chromebox, and the first conversation showed three problems, fixed in v0.6:
-- Long replies were not wrapped. Output is now wrapped to the console width.
-- Al invented things, including his own origin ("a team of developers") and a claim that he had added
-  a directive. There is now a fifth primary directive, "Never make things up or assume. If you do not
-  know, say so plainly." (so the wall hash shown at boot changed). His prompt now gives him one true
-  line about where he came from (made by Robert Gray with an AI assistant, as an experiment), says the
-  directives are fixed in the boot software and that he can not change them, and to say "I do not know".
-  This is a prompt-level fix for a small model: it should help, not guarantee. The walls enforce the rest.
-- Slow answers looked like a hang. Al now says "Loading my language core from the stick..." before the
-  first answer, then "thinking...." with dots and the seconds taken for every answer.
-The part that does the talking is called the "language core" in everything you see on screen (it is not
-a whole brain, just the piece that handles basic communication). Files and folders still use the old
-name `brain`.
+## Test notes
+The detailed, dated test notes (what was checked in QEMU and natively, what each real-hardware run found, and what is still unverified) are in [TESTING.md](TESTING.md).
 
 ## Roadmap (ideas, not built)
 
 The fuller plan, stage by stage, is in [ROADMAP.md](ROADMAP.md).
 - Keep the language core ephemeral and persist only its memory, possibly in a graph-style store,
   instead of anything tied to the model.
-
-## Verified vs untested (v0.5 boot tests; v0.6 memory below)
-Verified here (in QEMU, both boot paths): BIOS (SeaBIOS + syslinux) and UEFI (OVMF +
-systemd-boot) both boot the stick to Al's prompt; all 25 driver modules load; the stick is
-found by label and mounted; !status and !kill work; clean poweroff. Verified natively:
-the warden logic with a real model (fork -> build -> test -> PASS -> warden fact check ->
-!status -> !kill), the same check v0.4 passed.
-NOT verified: real hardware (your box is the first real test), the 7B language core's speed and
-behaviour on real hardware (the QEMU test used a small stand-in language core; the 7B files were
-checked by size against Hugging Face, not booted), the on-screen console and keyboard on
-your specific box (the drivers load in QEMU, which is not proof for your hardware), and
-installing to the internal disk (USB only for now, on purpose: nothing gets wiped).
-
-Real hardware, v0.5: the stick booted and Al answered on the owner's Chromebox (first answer slow, replies ran off the right edge, Al made things up; see above). Everything in v0.6 is untested on hardware.
-v0.6 memory and greeting. Checked off-hardware: the greeting asked, saved the answer to the data dir, a second run said "Hi again" with it, and !name re-asked and overwrote it (all in the real init script on the host shell).
-Also:  the save/restore/forget logic ran in the real init script
-(host shell, with a stand-in language core): promote saved, a second run restored generation 1 as live,
-!forget removed it. The Linux partition commands (sfdisk append + mkfs.vfat) ran on an image file
-and produced a valid second partition with the OS partition intact. The Mac partition-table edit
-was checked by writing the same entry into a test image and reading it back with sfdisk. NOT
-verified: booting the v0.6 image at all (QEMU or hardware), the real ALOSDATA mount and write
-on a USB stick, any of write-usb-mac.sh on a Mac (diskutil/newfs_msdos steps, whether macOS
-notices the new partition without a replug), unclean-poweroff behaviour of FAT with the sync mount.
 
 ## Notes
 - The boot menu has two entries: "Al OS (screen)" (the default, 10 second wait) and "Al OS (debug: chatty boot)". The serial console entry was removed in v0.7.2.
