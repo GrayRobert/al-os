@@ -39,7 +39,7 @@ if [ "$DEV" = 0 ]; then
   for m in usb-common usbcore xhci-hcd xhci-pci ehci-hcd ehci-pci \
            scsi_common scsi_mod usb-storage uas sd_mod \
            libata libahci ahci hwmon nvme-core nvme \
-           fat vfat nls_cp437 nls_iso8859-1 nls_utf8 hid hid-generic usbhid; do
+           fat vfat nls_ascii nls_cp437 nls_iso8859-1 nls_utf8 hid hid-generic usbhid; do
     if ERR=$(insmod /lib/modules/$m.ko 2>&1); then NMOD=$((NMOD+1))
     else
       case "$ERR" in *"File exists"*) NMOD=$((NMOD+1)) ;; *) FAILMODS="$FAILMODS $m" ;; esac
