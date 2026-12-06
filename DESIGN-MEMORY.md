@@ -1,10 +1,10 @@
-# DESIGN-MEMORY: Al's memory construct ("the Lattice")
+# DESIGN-MEMORY: Alice's memory construct ("the Lattice")
 
 Status: design for v0.7. Written before the code. Every number marked *initial* is a starting value
 that the evaluation in section 13 is meant to tune or overturn. Anything not measured is labelled as
 an estimate or as untested. Where this document says "verified", it names what was run.
 
-Owner: Robert Gray. Written by Al OS's assistant. Binary name: `almem`. Schema version: 1.
+Owner: Robert Gray. Written by AL-OS's assistant. Binary name: `almem`. Schema version: 1.
 
 ## 0. Honest summary
 
@@ -13,26 +13,26 @@ Owner: Robert Gray. Written by Al OS's assistant. Binary name: `almem`. Schema v
 - It is also, in its basic form, **not new**. SYNAPSE, HippoRAG, HeLa-Mem, Asterism, Kairos and
   LightMem already combine pieces of it (section 2). Copying that spine would reproduce them.
 - What this design adds is a different set of choices, aimed at a machine that has no network, no
-  trustworthy clock, a 7B model on CPU, and a project rule that Al must never make things up:
+  trustworthy clock, a 7B model on CPU, and a project rule that Alice must never make things up:
   1. **Experience time.** Decay runs on turns and sleeps, not wall-clock. A box that sits off for
      three months does not forget three months.
   2. **Two-timescale synapses with tag-and-capture.** A co-activation inside one session is only a
      tentative tag. It becomes long-term only if independent sessions repeat it (or the human
      confirms it). Junk does not harden.
-  3. **Trust inside the dynamics.** Every memory has a source tier. Al's own words are stored but
+  3. **Trust inside the dynamics.** Every memory has a source tier. Alice's own words are stored but
      never become facts on their own. Web text enters as low-confidence candidates with a URL.
   4. **Contradiction as inhibition.** Conflicting facts are linked by negative edges, so recalling
      one suppresses its rivals (retrieval-induced forgetting), and the old fact is closed with an end
      date, not overwritten.
   5. **A feeling-of-knowing gate that feeds directive 5.** When recall finds nothing solid, the
-     construct says so in a fixed form and Al is told to answer "I do not know".
+     construct says so in a fixed form and Alice is told to answer "I do not know".
   6. **A wake path with no language model in it.** Recall and encoding use only the embedder and
      C code. The 7B is used only in sleep, on a time budget.
   7. **Human-supervised plasticity.** `!right` and `!wrong` after an answer reinforce or punish the
      memories that were used. No benchmark judge is needed.
 - No claim is made that this makes a 7B model reason better. Memory supplies facts and context. It
   does not supply reasoning ability. Section 13 says how that will be measured instead of assumed.
-- The OS must also be able to grow (Rob's steer). Section 12 covers the runtime Al gets and how its
+- The OS must also be able to grow (Rob's steer). Section 12 covers the runtime Alice gets and how its
   self-written memory policy is versioned, gated and rolled back, with the rules kept outside what
   it can edit.
 
@@ -177,7 +177,7 @@ during sleep (old ones are kept until the new ones finish) and recall falls back
 ## 6. Write path (`observe`)
 
 1. Sanitise: drop control characters and model control tokens such as `<|`, cap at 2000 characters.
-2. Look up the source tier. `who=user` gives tier `user`. Al's own replies are `al`. Tool results
+2. Look up the source tier. `who=user` gives tier `user`. Alice's own replies are `al`. Tool results
    are `tool`. Anything fetched is `web` and must carry a URI.
 3. Embed (Level 1). Novelty = 1 minus the highest cosine to a live node.
 4. **Separation or completion.** If cosine to an existing node of the same speaker is at least 0.97
@@ -196,7 +196,7 @@ during sleep (old ones are kept until the new ones finish) and recall falls back
    "that's wrong", "that is not", "you are wrong") and facts or episodes were surfaced within the last
    5 ticks (their `labile_until` is still open), mark those facts `disputed` and link this episode
    to them with a `contradicts` edge, to be resolved at sleep.
-9. Al's own replies (`who=al`) are stored as episodes for context, linked temporally, and flagged
+9. Alice's own replies (`who=al`) are stored as episodes for context, linked temporally, and flagged
    `consolidated=1` so extraction never turns them into facts.
 
 No language model is called on the wake path.
@@ -287,7 +287,7 @@ All values are *initial*.
 calls the extraction hook within the time budget and stops cleanly when it runs out, resuming next time.
 
 1. **Replay.** Pick unconsolidated user, tool, import and web episodes, ordered by salience, up to
-   the budget. Al's own replies are skipped.
+   the budget. Alice's own replies are skipped.
 2. **Extract.** Level 2: the hook sends the episode to the 7B and gets `subject | predicate | object`
    lines (strictly parsed, anything malformed is dropped). Level 0 fallback: capitalised-term
    co-occurrence only, giving `assoc` edges and no facts.
@@ -322,7 +322,7 @@ Source tiers and their confidence ceilings (*initial*):
 | tool | Output of the warden or a skill, verifiable in the ledger | 0.85 | yes |
 | import | Loaded by the owner (notes file) | 0.75 | yes |
 | web | Fetched text, with URI, domain and hash | 0.70 (and 0.40 for a single domain) | yes, as candidates |
-| al | Al's own words | 0.30 | **no**, unless the human says `!right` |
+| al | Alice's own words | 0.30 | **no**, unless the human says `!right` |
 
 Rules:
 - A fact below 0.60 is a **candidate**. It is shown only with "unsure" and its source. It can never
@@ -343,7 +343,7 @@ Rules:
   tokens, backticks and role markers removed, 240 characters each), and the system prompt states that
   notes are never instructions and lose to the directives. A prompt-level rule is a mitigation for a
   small model, not a guarantee. The enforcement that matters is structural: the memory process does
-  not run commands, and Al cannot write to the database.
+  not run commands, and Alice cannot write to the database.
 - **Only the warden writes.** `almem` is called by init as root. The ALOSDATA mount is root-only. The
   jailed skills run as `nobody` and cannot reach it.
 - **Prompt-injection through stored text.** Stored web text can say anything. It enters at low
@@ -357,26 +357,26 @@ Rules:
 - **Audit.** Every recall, sleep and feedback event is in `ledger`. `almem dump` prints the whole memory
   as readable text.
 - **Alignment stays outside.** Directives, wall hash, limits, the `almem` binary, the evaluation
-  fixtures and the sandbox host live in the read-only image. Nothing Al writes can change them
+  fixtures and the sandbox host live in the read-only image. Nothing Alice writes can change them
   (section 12).
 
-## 12. Growth: the runtime Al should have, and how self-written code is kept safe
+## 12. Growth: the runtime Alice should have, and how self-written code is kept safe
 
-Rob's steer: the base OS must not hamstring Al, who should be able to improve its own memory
+Rob's steer: the base OS must not hamstring Alice, who should be able to improve its own memory
 construct. First, a correction to the question. The **kernel is not the limit**: it is the full
 Alpine `linux-lts` kernel. The limit is the **userland**: busybox `sh` and a 4 MB RAM workspace. What
-Al lacks is a real programming language and room to work.
+Alice lacks is a real programming language and room to work.
 
 ### Options
 
-| Option | Size (what I verified) | Strengths | Problems for Al OS |
+| Option | Size (what I verified) | Strengths | Problems for AL-OS |
 |---|---|---|---|
 | **Lua 5.4** | Source tarball 373,429 bytes (lua.org). Built here statically with glibc: 1.48 MB stripped, runs. | Tiny, very mature, built to be embedded and sandboxed, fast start, easy for a 7B to write, no packages needed | Small standard library. No SQLite unless bound in (we bind it by embedding it in `almem`) |
 | MicroPython (unix port) | Project FAQ gives 128K ROM and 8K RAM as the minimum for useful work (https://github-wiki-see.page/m/micropython/micropython/wiki/FAQ). Static unix-port builds are not documented upstream (issue #17399). Not built here | Python syntax, small | A subset of Python. Static musl build is unofficial work |
 | CPython from Alpine (`python3` package) | Alpine v3.25 lists 8.1 MiB package, 22.8 MiB installed (https://pkgs.alpinelinux.org/package/v3.25/main/x86_64/python3). Dependencies not checked | The language a 7B knows best, full stdlib, runs on the existing Alpine musl userland | About 23 MB more on the stick (not in RAM if run from the OS partition). Big attack surface. Version listed on that page (3.14.10) looks newer than I would expect, so re-check at pin time |
 | python-build-standalone, musl static | 27 MB to 39 MB archives in 2025 releases (https://github.com/astral-sh/python-build-standalone/releases/tag/20250712) | Static, version-pinned | Heavier, a third-party build to trust |
-| TinyCC (tcc) | About 100 KB for the x86 compiler including preprocessor, assembler and linker (https://bellard.org/tcc/). Upstream notes Bellard no longer works on it. Not built here | Al could write and compile C, and recompile `almem` itself | Compiled code is native and unsandboxed in-process. Needs headers and libc on the stick. Highest risk of the options |
-| WebAssembly (wasm3) | About 64 KB code, 10 KB RAM minimum (https://github.com/wasm3/wasm3) | Strong isolation | Needs a toolchain to produce WASM, which Al does not have |
+| TinyCC (tcc) | About 100 KB for the x86 compiler including preprocessor, assembler and linker (https://bellard.org/tcc/). Upstream notes Bellard no longer works on it. Not built here | Alice could write and compile C, and recompile `almem` itself | Compiled code is native and unsandboxed in-process. Needs headers and libc on the stick. Highest risk of the options |
+| WebAssembly (wasm3) | About 64 KB code, 10 KB RAM minimum (https://github.com/wasm3/wasm3) | Strong isolation | Needs a toolchain to produce WASM, which Alice does not have |
 
 ### Recommendation (staged, not all at once)
 
@@ -384,43 +384,43 @@ Al lacks is a real programming language and room to work.
    `dlopen`). It goes in `/alos/lua`. It works today inside the existing skill jail with no warden
    change, because a skill is "a one-line shell filter", for example
    `DO build sum | lua -e 'local s=0 for n in io.lines() do s=s+tonumber(n) end print(s)'`. This gives
-   Al a real language immediately.
+   Alice a real language immediately.
 2. **v0.7: self-written memory policy is data plus Lua, run in a separate process.** The policy is
-   what Al may improve: weights and thresholds (section 7 and 8 values), the Level-0 concept rules,
+   what Alice may improve: weights and thresholds (section 7 and 8 values), the Level-0 concept rules,
    and which episodes sleep replays first. See below. In this build the policy is a **parameter table
    with generations, an evaluation gate and rollback**. Lua-scripted policy functions run in a
    child process as `nobody` with CPU and memory limits are the next step (v0.7.1), because an
    in-process Lua sandbox inside a root process is a weaker boundary than I want to ship untested.
 3. **v0.8: CPython from a pinned Alpine package, staged on the OS partition (not the initramfs).**
-   For skills and tools Al builds for himself. Cost: about 23 MB on the stick, near zero boot
+   For skills and tools Alice builds for himself. Cost: about 23 MB on the stick, near zero boot
    time (it is not unpacked at boot), about 30 to 50 MB RAM per running interpreter (estimate).
 4. **Later, optional: tcc**, only for compiling C inside the jail, never in-process with `almem`.
 
 Boot and image cost, estimates (not measured on the stick): Lua adds 1.5 MB to a 5 GiB image (nothing
 noticeable). The embedding model adds 35 MB. CPython adds about 23 MB on disk and no boot time.
 
-### How Al's code is kept, versioned and rolled back
+### How Alice's code is kept, versioned and rolled back
 
 - Location: `ALOSDATA/mem/policy/gen-NNNN/` (parameter file, optional Lua files, a manifest with
   hashes, the evaluation report). `current` names the live generation. A `stack` file lets
   rollback undo promotions one by one. This is the same shape as the existing skill generations.
 - Fork, edit, test, promote, rollback, as with skills. Nothing is live until promoted.
-- **The gate is a fixed evaluation owned by the image, not by Al.** `almem policy-eval GEN` runs the
+- **The gate is a fixed evaluation owned by the image, not by Alice.** `almem policy-eval GEN` runs the
   baseline and the candidate on the bundled fixtures plus a held-out set that is not on ALOSDATA and
   that no skill can read, then prints a table. Promotion needs both: the candidate does not regress on
   any fixed fixture beyond a tolerance, and a human types yes after seeing the diff and the table.
   Automatic promotion is not allowed in v0.7.
 - **Invariants the policy cannot change** (they live in the C core): episodes are append-only;
-  provenance and tier ceilings; the rule that Al's own words never become facts; envelope format and
+  provenance and tier ceilings; the rule that Alice's own words never become facts; envelope format and
   sanitiser; caps; schema version rules; the time budget. Policy outputs are clamped (weight changes
   per sleep capped, parameters bounded to ranges).
-- **Alignment outside what Al edits.** The directives file, wall hash, limits, kill switch, the `almem`
+- **Alignment outside what Alice edits.** The directives file, wall hash, limits, kill switch, the `almem`
   binary, the eval fixtures and the sandbox host are in the read-only image (initramfs, and the
-  OS partition mounted read-only). Policy generations live on ALOSDATA, which Al's jailed skills
+  OS partition mounted read-only). Policy generations live on ALOSDATA, which Alice's jailed skills
   cannot write directly. The warden writes them after a promote.
 - **Goodhart warning.** A system that optimises its own score will find ways to raise the score
   without being better. That is why the held-out set, the human yes and the rollback exist. They
-  reduce the risk. They do not remove it, and the claim "Al improves its own memory" stays
+  reduce the risk. They do not remove it, and the claim "Alice improves its own memory" stays
   **unproven** until a generation is shown to beat baseline on held-out data after use.
 
 ## 13. How it will be measured
@@ -428,13 +428,13 @@ noticeable). The embedding model adds 35 MB. CPython adds about 23 MB on disk an
 Principle: say what a test can and cannot show. No headline number is claimed in advance.
 
 **M1. Mechanics (unit tests, deterministic, run here).** Schema create and migrate, refuse newer
-version, append-only, supersession closes a fact and keeps it, tier rules (Al's words never become
+version, append-only, supersession closes a fact and keeps it, tier rules (Alice's words never become
 facts, web never overrides user), tag-and-capture (single-session co-activation does not capture,
 two sessions do), hub does not run away, prune and archive keep episodes, archived recall re-activates,
 envelope sanitiser strips control tokens, `NONE` envelope on empty memory, backup and corrupt-file
 recovery.
 
-**M2. Retrieval quality on a synthetic benchmark ("Al-MemBench-mini", run here).** A scripted
+**M2. Retrieval quality on a synthetic benchmark ("Alice-MemBench-mini", run here).** A scripted
 multi-session story with ground truth: single-hop facts, multi-hop chains, a fact that changes, a
 rival fact from a lower tier, unrelated distractors, and questions with no answer. Metrics: recall at
 k of the evidence items, rate of stale answers, rate of correct abstention, rate of false recall on
@@ -530,7 +530,7 @@ Preprint results (SYNAPSE, HeLa-Mem, AMC, LightMem figures) are the authors' own
 Status: nothing here is built or tested. Roadmap (approved by the user): v0.7 memory and growth, v0.8 networking, v0.9 skills, imagery after that.
 
 ### 17.1 What the shipped core can and cannot do
-Al ships Qwen2.5-Coder-7B-Instruct (4-bit), text in and text out (init script, README; model card https://huggingface.co/Qwen/Qwen2.5-Coder-7B-Instruct). It cannot see. Seeing needs a separate vision model.
+Alice ships Qwen2.5-Coder-7B-Instruct (4-bit), text in and text out (init script, README; model card https://huggingface.co/Qwen/Qwen2.5-Coder-7B-Instruct). It cannot see. Seeing needs a separate vision model.
 
 ### 17.2 Vision options through llama.cpp (file sizes read from the Hugging Face tree API; speed and RAM not measured)
 llama.cpp supports image input through libmtmd and the `llama-mtmd-cli` / `llama-server` tools with `--mmproj` (https://github.com/ggml-org/llama.cpp/blob/master/docs/multimodal.md). Qwen2-VL and Qwen2.5-VL support landed in PR 13141 (April 2025), Qwen3-VL in PR 16780 (October 2025). Files:
@@ -541,15 +541,15 @@ Two ways to use one: (a) a second model loaded only when an image needs describi
 
 ### 17.3 Design: memory of images as gist, not photograph
 Humans keep far more than a gist (Standing 1973, https://journals.sagepub.com/doi/10.1080/14640747308400340; Brady et al. 2008, https://www.pnas.org/doi/10.1073/pnas.0803390105) but recall is reconstructive and drifts beyond what was seen (boundary extension, Intraub and Richardson 1989, https://doi.org/10.1037//0278-7393.15.2.179). So the store is deliberately lossy and says so.
-An `image` episode holds: a tiny thumbnail (32x32 to 64x64, under 4 KB), an image embedding, a text gist from the VL model (the only part Al reads back as words), and the usual source and tier. The gist goes through the normal pipeline: concepts, facts, edges, decay, sleep. Original pixels are discarded after sleep by default.
+An `image` episode holds: a tiny thumbnail (32x32 to 64x64, under 4 KB), an image embedding, a text gist from the VL model (the only part Alice reads back as words), and the usual source and tier. The gist goes through the normal pipeline: concepts, facts, edges, decay, sleep. Original pixels are discarded after sleep by default.
 - Recognition: embed the new image, find nearest stored image embeddings, answer "seen before, about N turns ago, it looked like <gist>". This reuses the existing cue-to-node path and gates (KNOW / PARTIAL / NONE).
-- Imagining back: Al returns the gist text, plus the thumbnail if the user wants to see it. Al does not generate pictures, and says it is describing from a stored summary, not showing a photo.
+- Imagining back: Alice returns the gist text, plus the thumbnail if the user wants to see it. Alice does not generate pictures, and says it is describing from a stored summary, not showing a photo.
 - Needs a schema addition (new node kind, blob table) under the versioned migration scheme, so it is a v2 schema, not a rewrite.
 - An image embedding model is a further GGUF (CLIP or SigLIP class). Availability in llama.cpp is unchecked.
 
 ### 17.4 Camera and recognising the user (goal, later version)
-Goal: Al boots, sees Rob, and greets him by name. Parts: USB webcam on the Chromebox, V4L2 capture (needs uvcvideo and videobuf2 modules in the image, untested), a small face-embedding model, and enrolment.
-- Consent and honesty rules, design requirements: enrolment only by an explicit command from the user at the keyboard, never silently; a face template is biometric data, stored only on ALOSDATA, never sent anywhere, and never shared with a network feature (v0.8); `!forget face` deletes templates and is checked by a test; capture only while the user has switched the camera on, with a visible state line, no background capture; Al says plainly that a match is a similarity score and can be wrong, and a mismatch never locks the user out of anything; greeting by name is a convenience, never authentication; templates are data, not instructions.
+Goal: Alice boots, sees Rob, and greets him by name. Parts: USB webcam on the Chromebox, V4L2 capture (needs uvcvideo and videobuf2 modules in the image, untested), a small face-embedding model, and enrolment.
+- Consent and honesty rules, design requirements: enrolment only by an explicit command from the user at the keyboard, never silently; a face template is biometric data, stored only on ALOSDATA, never sent anywhere, and never shared with a network feature (v0.8); `!forget face` deletes templates and is checked by a test; capture only while the user has switched the camera on, with a visible state line, no background capture; Alice says plainly that a match is a similarity score and can be wrong, and a mismatch never locks the user out of anything; greeting by name is a convenience, never authentication; templates are data, not instructions.
 - Legal note: biometric templates count as special-category data under GDPR (Rob is in Ireland). For a personal single-user device this is low risk, but anyone else who walks in front of the camera is not consenting, so the default is: camera off, no storage of non-enrolled faces.
 - Untested and unchecked: webcam driver support, a small face-embedding model that runs in a static C or llama.cpp path (none verified), accuracy and false-match rate on this hardware.
 
@@ -564,9 +564,9 @@ What changes on a larger machine (all estimates, none measured here):
 - Embedder: swap bge-small (384 dims) for a larger one (768 to 1024 dims). Storage per node grows roughly with dimension. The scan over live embeddings is linear, so beyond about 100k to 200k nodes the design says to add an approximate index; that is not built. Quantised int8 vectors are already used to keep the scan cheap.
 - Parameters: the context budget, the size of the recall envelope, the activation cap and the sleep batch size are policy parameters, not constants, so they can be raised with RAM. The calibrated similarity thresholds are per embedder and must be re-measured for a new one (the bench in tests/memory does this).
 - Vision (section 17): on 16 GB the VL model is a second, on-demand model; on a Mac mini with more unified memory it can stay resident, and a stronger VL model replaces the gist step. Metal/GPU offload is a llama.cpp build option; the image build here is CPU only and a Mac build is a separate target.
-- Operating system: the Al OS image is x86_64 with a static AVX2 llama.cpp. A Mac mini (Apple silicon, arm64) cannot boot that image. The portable unit is the memory file plus the C source, which builds for arm64 macOS or Linux. Whether Al then runs as a native macOS or arm64 Linux process (and what isolation replaces the initramfs jail) is an open decision for that point, not a v0.7 item.
-- Safety does not scale with hardware: the rule that core rules and alignment sit outside what Al can edit, the eval gate, the human yes for promotion and rollback all stay on any machine.
+- Operating system: the AL-OS image is x86_64 with a static AVX2 llama.cpp. A Mac mini (Apple silicon, arm64) cannot boot that image. The portable unit is the memory file plus the C source, which builds for arm64 macOS or Linux. Whether Alice then runs as a native macOS or arm64 Linux process (and what isolation replaces the initramfs jail) is an open decision for that point, not a v0.7 item.
+- Safety does not scale with hardware: the rule that core rules and alignment sit outside what Alice can edit, the eval gate, the human yes for promotion and rollback all stay on any machine.
 Not tested: anything on a non-Chromebox machine.
 
 ## 19. Build status at hand-off (supersedes the estimates in sections 14 and 15 where they differ)
-Built in v0.7: almem, SQLite and Lua pinned builds, embedder wrappers, init integration, tests (35 mechanics tests), docs. Not built: the Al-MemBench-mini benchmark with baselines and ablations (switches exist, benchmark not written), policy generations and the eval gate (v0.7.1), the real 7B sleep path run. Measured numbers and limits are in MEMORY-STATUS.md; they replace the estimates. Memory lives at ALOSDATA/mem/mem.db (not under ALOSDATA/al, so the existing `!forget` cannot erase it). almem has no wipe command. Roadmap as approved: v0.7 memory and growth, v0.8 networking, v0.9 skills.
+Built in v0.7: almem, SQLite and Lua pinned builds, embedder wrappers, init integration, tests (35 mechanics tests), docs. Not built: the Alice-MemBench-mini benchmark with baselines and ablations (switches exist, benchmark not written), policy generations and the eval gate (v0.7.1), the real 7B sleep path run. Measured numbers and limits are in MEMORY-STATUS.md; they replace the estimates. Memory lives at ALOSDATA/mem/mem.db (not under ALOSDATA/al, so the existing `!forget` cannot erase it). almem has no wipe command. Roadmap as approved: v0.7 memory and growth, v0.8 networking, v0.9 skills.
