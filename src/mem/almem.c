@@ -376,7 +376,7 @@ static void add_fact(const char *subj, const char *pred, const char *obj, long e
     touch_node(fid); sx("UPDATE fact SET status=CASE WHEN status='disputed' AND (SELECT count(*) FROM fact r WHERE r.subj=%ld AND r.pred=%Q AND r.node_id<>%ld AND r.valid_to IS NULL)=0 THEN 'asserted' ELSE status END WHERE node_id=%ld", sc, p, fid, fid); return; }
   sqlite3_finalize(st);
   char lab[500]; static const char *VERBS[] = {"live in","work at","work for","like","love","hate","prefer","am from","was born in","drive","use","own",0}; int isverb = 0; for (const char **vb = VERBS; *vb; vb++) if (!strcmp(p, *vb)) isverb = 1;
-  if (!strcmp(s, "the user")) { if (isverb) snprintf(lab, sizeof lab, "You %s %s", !strcmp(p, "am from") ? "are from" : !strcmp(p, "was born in") ? "were born in" : p, o); else snprintf(lab, sizeof lab, "Your %s is %s", p, o); } else snprintf(lab, sizeof lab, "%s %s %s", s, p, o);
+  if (!strcmp(s, "the user")) { if (isverb) snprintf(lab, sizeof lab, "You %s %s", !strcmp(p, "am from") ? "are from" : !strcmp(p, "was born in") ? "were born in" : p, o); else snprintf(lab, sizeof lab, "Your %s %s %s", p, (strstr(o, ", ") || strstr(o, " and ")) ? "are" : "is", o); } else snprintf(lab, sizeof lab, "%s %s %s", s, p, o);
   char *tx[1] = {lab}; float *v = embed_many(1, tx); int fn = new_node(K_FACT, lab, lab, v, src, "system", .6, ceil_); free(v);
   sx("INSERT INTO fact(node_id,subj,pred,obj_node,obj_text,conf,valid_from,status,extractor) VALUES(%d,%ld,%Q,%ld,%Q,%g,%ld,'asserted',%Q)", fn, sc, p, oc, o, conf, TICK, extractor);
   sx("INSERT INTO evidence(fact_id,episode_id,src) VALUES(%d,%ld,%ld)", fn, ep, src); sum_added++;
@@ -393,7 +393,15 @@ static void rule_extract(const char *text, long ep, long src, const char *tier) 
   char b[MAXTXT + 2]; snprintf(b, sizeof b, "%s", text); char *save = 0; static regex_t r1, r2, r3; static int init = 0;
   if (!init) { regcomp(&r1, "^my ([a-z]+( [a-z]+)?) (is|are|was) (called |named )?(.+)$", REG_EXTENDED | REG_ICASE); regcomp(&r2, "^i (live in|work at|work for|like|love|hate|prefer|am from|was born in|drive|use|own) (.+)$", REG_EXTENDED | REG_ICASE);
     regcomp(&r3, "^([A-Z][A-Za-z]+( [A-Z][A-Za-z]+)?) (is|lives in|works at|likes|has|opens at|closes at) (.+)$", REG_EXTENDED); init = 1; }
-  for (char *s = strtok_r(b, ".!?;\n", &save); s; s = strtok_r(0, ".!?;\n", &save)) { while (*s == ' ') s++; regmatch_t m[8]; char t[500]; snprintf(t, sizeof t, "%s", s);
+  /* protect full stops that do not end a sentence ("Co. Dublin", "Dr. Smith", "3.5"), and split joined statements ("... and that my kids ...") */
+  { static const char *ABBR[] = {"co", "dr", "mr", "mrs", "ms", "st", "mt", "no", "etc", "vs", "jr", "sr", "prof", "ave", "rd", 0};
+    for (char *p = b; *p; p++) { if (*p != '.') continue;
+      if (p > b && isdigit((unsigned char)p[-1]) && isdigit((unsigned char)p[1])) { *p = 1; continue; }
+      if (p[1] != ' ') continue; char *w = p; while (w > b && isalpha((unsigned char)w[-1])) w--; size_t wl = (size_t)(p - w); if (wl == 0 || wl > 5 || (w > b && w[-1] != ' ' && w[-1] != ',')) continue;
+      for (const char **a = ABBR; *a; a++) if (strlen(*a) == wl && !strncasecmp(w, *a, wl)) { *p = 1; break; } }
+    static const char *JOIN[] = {" and that ", " and also ", " and my ", " and i ", 0}; static const char *KEEP[] = {" ", " ", " my ", " i ", 0};
+    char c2[MAXTXT * 2 + 2]; size_t o = 0; for (char *p = b; *p && o < sizeof c2 - 8; ) { int hit = 0; for (int j = 0; JOIN[j]; j++) { size_t l = strlen(JOIN[j]); if (!strncasecmp(p, JOIN[j], l)) { c2[o++] = ';'; for (const char *k = KEEP[j] + (KEEP[j][1] ? 0 : 1); *k; k++) c2[o++] = *k; p += l; hit = 1; break; } } if (!hit) c2[o++] = *p++; } c2[o] = 0; snprintf(b, sizeof b, "%s", c2); }
+  for (char *s = strtok_r(b, ".!?;\n", &save); s; s = strtok_r(0, ".!?;\n", &save)) { while (*s == ' ') s++; regmatch_t m[8]; char t[500]; snprintf(t, sizeof t, "%s", s); for (char *q = t; *q; q++) if (*q == 1) *q = '.';
     { static const char *PRE[] = {"please remember that ", "remember that ", "remember, ", "remember ", "actually, ", "actually ", "no, ", "no ", "well, ", "also, ", "also ", "and ", "so ", "fyi ", "just so you know, ", "just so you know ", 0}; int again = 1; while (again) { again = 0; for (const char **pp = PRE; *pp; pp++) { size_t l = strlen(*pp); if (!strncasecmp(t, *pp, l)) { memmove(t, t + l, strlen(t + l) + 1); again = 1; } } }
       static const char *SUF[] = {" now", " these days", " anymore", " at the moment", " currently", 0}; for (const char **ss = SUF; *ss; ss++) { size_t l = strlen(*ss), tl = strlen(t); if (tl > l && !strcasecmp(t + tl - l, *ss)) t[tl - l] = 0; } }
     if (!regexec(&r1, t, 6, m, 0)) { char pr[100], ob[300]; snprintf(pr, sizeof pr, "%.*s", (int)(m[1].rm_eo - m[1].rm_so), t + m[1].rm_so); snprintf(ob, sizeof ob, "%s", t + m[5].rm_so); add_fact("the user", pr, ob, ep, src, tier, "rules-v1", .9); }
