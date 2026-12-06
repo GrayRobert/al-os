@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Mechanics tests for almem (DESIGN-MEMORY.md section 13, M1). Deterministic: uses the built-in hash embedder.
-Run:  ALMEM=/path/to/almem python3 tests/memory/test_almem.py   (host only; Python is not part of the Al OS image)"""
+Run:  ALMEM=/path/to/almem python3 tests/memory/test_almem.py   (host only; Python is not part of the AL-OS image)"""
 import os, subprocess, sys, tempfile, sqlite3, shutil
 ALMEM = os.environ.get("ALMEM", "build/almem")
 fails = []; passed = 0
@@ -27,10 +27,10 @@ n0 = sql(db, "SELECT count(*) FROM node WHERE kind='episode'")[0][0]
 for _ in range(5): run(db, "sleep")
 check("episodes survive sleeps", sql(db, "SELECT count(*) FROM node WHERE kind='episode'")[0][0] == n0)
 check("no wipe command exists", run(db, "wipe").returncode != 0 and sql(db, "SELECT count(*) FROM node WHERE kind='episode'")[0][0] == n0)
-# 3 Al's own words never become facts
+# 3 Alice's own words never become facts
 d, db = fresh(); run(db, "session"); obs(db, "al", "My dog is called Fido."); run(db, "sleep")
-check("Al's own words do not become facts", sql(db, "SELECT count(*) FROM fact")[0][0] == 0)
-check("Al's own words are stored as episodes", sql(db, "SELECT count(*) FROM node WHERE kind='episode' AND who='al'")[0][0] == 1)
+check("Alice's own words do not become facts", sql(db, "SELECT count(*) FROM fact")[0][0] == 0)
+check("Alice's own words are stored as episodes", sql(db, "SELECT count(*) FROM node WHERE kind='episode' AND who='al'")[0][0] == 1)
 # 4 supersession keeps the old fact, closed
 d, db = fresh(); run(db, "session"); obs(db, "user", "My dog is called Biscuit."); run(db, "sleep"); run(db, "recall", "--cue", "What is my dog called?")
 r = obs(db, "user", "Actually my dog is called Rex now."); run(db, "sleep")
