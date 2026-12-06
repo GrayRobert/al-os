@@ -5,13 +5,13 @@ These are the detailed notes behind the short "Where it is today" section in the
 ## What changed after the first real-hardware run
 v0.5 booted and answered on a real Chromebox, and the first conversation showed three problems, fixed in v0.6:
 - Long replies were not wrapped. Output is now wrapped to the console width.
-- Al invented things, including his own origin ("a team of developers") and a claim that he had added
+- Alice invented things, including his own origin ("a team of developers") and a claim that he had added
   a directive. There is now a fifth primary directive, "Never make things up or assume. If you do not
   know, say so plainly." (so the wall hash shown at boot changed). His prompt now gives him one true
   line about where he came from (made by Robert Gray with an AI assistant, as an experiment), says the
   directives are fixed in the boot software and that he can not change them, and to say "I do not know".
   This is a prompt-level fix for a small model: it should help, not guarantee. The walls enforce the rest.
-- Slow answers looked like a hang. Al now says "Loading my language core from the stick..." before the
+- Slow answers looked like a hang. Alice now says "Loading my language core from the stick..." before the
   first answer, then "thinking...." with dots and the seconds taken for every answer.
 The part that does the talking is called the "language core" in everything you see on screen (it is not
 a whole brain, just the piece that handles basic communication). Files and folders still use the old
@@ -20,7 +20,7 @@ name `brain`.
 
 ## Verified vs untested (v0.5 boot tests; v0.6 memory below)
 Verified here (in QEMU, both boot paths): BIOS (SeaBIOS + syslinux) and UEFI (OVMF +
-systemd-boot) both boot the stick to Al's prompt; all 25 driver modules load; the stick is
+systemd-boot) both boot the stick to Alice's prompt; all 25 driver modules load; the stick is
 found by label and mounted; !status and !kill work; clean poweroff. Verified natively:
 the warden logic with a real model (fork -> build -> test -> PASS -> warden fact check ->
 !status -> !kill), the same check v0.4 passed.
@@ -30,7 +30,7 @@ checked by size against Hugging Face, not booted), the on-screen console and key
 your specific box (the drivers load in QEMU, which is not proof for your hardware), and
 installing to the internal disk (USB only for now, on purpose: nothing gets wiped).
 
-Real hardware, v0.5: the stick booted and Al answered on the owner's Chromebox (first answer slow, replies ran off the right edge, Al made things up; see above). Everything in v0.6 is untested on hardware.
+Real hardware, v0.5: the stick booted and Alice answered on the owner's Chromebox (first answer slow, replies ran off the right edge, Alice made things up; see above). Everything in v0.6 is untested on hardware.
 v0.6 memory and greeting. Checked off-hardware: the greeting asked, saved the answer to the data dir, a second run said "Hi again" with it, and !name re-asked and overwrote it (all in the real init script on the host shell).
 Also:  the save/restore/forget logic ran in the real init script
 (host shell, with a stand-in language core): promote saved, a second run restored generation 1 as live,
