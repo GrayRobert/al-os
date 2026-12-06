@@ -1,7 +1,7 @@
 #!/bin/sh
-# Writes Al OS v0.7 to a USB stick. ERASES the whole stick. Linux only.
+# Writes AL-OS v0.7 to a USB stick. ERASES the whole stick. Linux only.
 # Usage: sudo ./write-usb.sh [--keep-memory | --wipe-memory] /dev/sdX   (the WHOLE disk, e.g. /dev/sdb, not /dev/sdb1)
-# Al's memory lives on the ALOSDATA partition. It is created once, when the stick has none. If the stick already
+# Alice's memory lives on the ALOSDATA partition. It is created once, when the stick has none. If the stick already
 # has it, the script asks: KEEP (default when not run in a terminal) or WIPE. It never wipes it silently.
 #   --keep-memory   keep an existing ALOSDATA partition without asking
 #   --wipe-memory   deliberately wipe an existing ALOSDATA partition without asking (for scripted use)
@@ -49,7 +49,7 @@ SIZE=$(lsblk -dbn -o SIZE "$DEV")
 MODEL=$(lsblk -dn -o MODEL "$DEV" | tr -s ' ')
 TRAN=$(lsblk -dn -o TRAN "$DEV")
 
-# 2b. Does the stick already hold Al's memory (an ALOSDATA partition)? Decide before anything is erased.
+# 2b. Does the stick already hold Alice's memory (an ALOSDATA partition)? Decide before anything is erased.
 DATA_START=10487808                      # first sector after the 5 GiB OS partition
 P2="${DEV}2"; case "$DEV" in *[0-9]) P2="${DEV}p2";; esac
 MEM=none; MSTART=""; MSIZE=""
@@ -66,14 +66,14 @@ CANKEEP=1
 if [ "$MEM" = present ]; then
   if [ -z "$MSTART" ] || [ -z "$MSIZE" ] || [ "$MSTART" -lt "$DATA_START" ]; then CANKEEP=0; fi
   MEMMB=$(( ${MSIZE:-0} / 2048 ))
-  echo "This stick already holds Al's memory (ALOSDATA partition, $MEMMB MB)."
+  echo "This stick already holds Alice's memory (ALOSDATA partition, $MEMMB MB)."
   if [ "$CANKEEP" = 0 ]; then
     [ "$MEMACT" = keep ] && die "the ALOSDATA partition is not where this script can preserve it. Nothing was erased. Back it up, or use --wipe-memory."
     echo "It sits somewhere this script cannot preserve while rewriting the OS, so keeping it is not possible."
   fi
   if [ -z "$MEMACT" ]; then
     if [ -t 0 ]; then
-      echo "The OS and language core are rewritten either way. Al's memory is only erased if you say WIPE."
+      echo "The OS and language core are rewritten either way. Alice's memory is only erased if you say WIPE."
       while :; do
         if [ "$CANKEEP" = 1 ]; then printf 'Type KEEP to keep his memory, or WIPE to erase it: '; else printf 'Type WIPE to erase it and continue (anything else stops): '; fi
         read -r ANS || die "no answer, nothing written"
@@ -89,14 +89,14 @@ if [ "$MEM" = present ]; then
       MEMACT=keep
     fi
   fi
-  [ "$MEMACT" = wipe ] && echo "Al's memory WILL BE WIPED." || echo "Al's memory will be KEPT."
+  [ "$MEMACT" = wipe ] && echo "Alice's memory WILL BE WIPED." || echo "Alice's memory will be KEPT."
 else
   [ "$MEMACT" = keep ] && echo "No existing memory partition on this stick; a new one will be created."
 fi
 if [ "$MEM" = present ] && [ "$MEMACT" = keep ]; then
-  echo "About to rewrite the OS partition on $DEV ($MODEL, $((SIZE/1000000000)) GB, connection: ${TRAN:-unknown}) and put Al OS v0.7 on it. Al's memory partition is kept."
+  echo "About to rewrite the OS partition on $DEV ($MODEL, $((SIZE/1000000000)) GB, connection: ${TRAN:-unknown}) and put AL-OS v0.7 on it. Alice's memory partition is kept."
 else
-  echo "About to ERASE everything on $DEV ($MODEL, $((SIZE/1000000000)) GB, connection: ${TRAN:-unknown}) and put Al OS v0.7 on it."
+  echo "About to ERASE everything on $DEV ($MODEL, $((SIZE/1000000000)) GB, connection: ${TRAN:-unknown}) and put AL-OS v0.7 on it."
 fi
 [ "$TRAN" = usb ] || echo "WARNING: $DEV does not report itself as USB. Make sure it is the stick."
 lsblk -o NAME,SIZE,FSTYPE,LABEL,MOUNTPOINT "$DEV"
@@ -131,24 +131,24 @@ umount "$MNT"
 trap - EXIT
 rmdir "$MNT" 2>/dev/null || true
 
-# v0.6: a second partition, ALOSDATA (FAT32), in the space after the OS partition. Al's memory lives there.
+# v0.6: a second partition, ALOSDATA (FAT32), in the space after the OS partition. Alice's memory lives there.
 # It is created only when the stick has none. An existing one is put back untouched (the image write replaced the
 # partition table, but the data past the OS partition was never written). Skip with: ALOS_NO_DATA=1
 if [ "$MEM" = present ] && [ "$MEMACT" = keep ]; then
-  echo "Restoring the partition entry for Al's memory..."
+  echo "Restoring the partition entry for Alice's memory..."
   printf 'start=%s, size=%s, type=0C\n' "$MSTART" "$MSIZE" | sfdisk --append "$DEV" >/dev/null || die "could not restore the memory partition entry. The data itself was not touched."
   partprobe "$DEV" 2>/dev/null || blockdev --rereadpt "$DEV" 2>/dev/null || true
   udevadm settle 2>/dev/null || true
   i=0; while [ ! -b "$P2" ] && [ $i -lt 15 ]; do sleep 1; i=$((i+1)); done
-  [ -b "$P2" ] || die "cannot find $P2. Al's memory was not erased. Unplug and replug the stick and check it."
+  [ -b "$P2" ] || die "cannot find $P2. Alice's memory was not erased. Unplug and replug the stick and check it."
   LBL=$(blkid -s LABEL -o value "$P2" 2>/dev/null || true)
-  [ "$LBL" = ALOSDATA ] || die "$P2 came back without the ALOSDATA label. Al's memory was not erased by this script. Unplug and replug, then check."
-  DATA_NOTE="It keeps Al's existing memory."
+  [ "$LBL" = ALOSDATA ] || die "$P2 came back without the ALOSDATA label. Alice's memory was not erased by this script. Unplug and replug, then check."
+  DATA_NOTE="It keeps Alice's existing memory."
 elif [ -z "${ALOS_NO_DATA:-}" ]; then
   AVAIL=$(( SIZE / 512 - DATA_START - 2048 ))
   [ "$AVAIL" -gt 67108864 ] && AVAIL=67108864          # cap at 32 GiB
   if [ "$AVAIL" -lt 1048576 ]; then
-    echo "No room for a data partition (needs 512 MB past the OS partition). Al will not remember skills between boots."
+    echo "No room for a data partition (needs 512 MB past the OS partition). Alice will not remember skills between boots."
     DATA_NOTE="It has no memory partition."
   else
     echo "Creating the ALOSDATA partition ($((AVAIL / 2048)) MB)..."
@@ -163,4 +163,4 @@ elif [ -z "${ALOS_NO_DATA:-}" ]; then
     DATA_NOTE="It has a fresh, empty memory partition."
   fi
 fi
-echo "Done. $DEV is a bootable Al OS stick. Safe to unplug. ${DATA_NOTE:-}Boot the i7 box from it and pick 'Al OS (screen)'."
+echo "Done. $DEV is a bootable AL-OS stick. Safe to unplug. ${DATA_NOTE:-}Boot the i7 box from it and pick 'AL-OS (screen)'."
