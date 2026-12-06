@@ -157,18 +157,12 @@ LABEL debug
   LINUX /boot/vmlinuz-lts
   INITRD /boot/initramfs-lts.xz
   APPEND console=tty0 aldebug=1 loglevel=7 ignore_loglevel
-LABEL serial
-  MENU LABEL Al OS (serial console, 115200)
-  LINUX /boot/vmlinuz-lts
-  INITRD /boot/initramfs-lts.xz
-  APPEND console=tty0 console=ttyS0,115200
 CFG
 ( cd build/sdb && ar x "../dl/$SDB" && tar -xf data.tar.* ./usr/lib/systemd/boot/efi/systemd-bootx64.efi )
 cp build/sdb/usr/lib/systemd/boot/efi/systemd-bootx64.efi stage/EFI/BOOT/BOOTX64.EFI
 printf 'timeout 10\ndefault alos.conf\n' > stage/loader/loader.conf
 printf 'title Al OS (screen)\nlinux /boot/vmlinuz-lts\ninitrd /boot/initramfs-lts.xz\noptions console=tty0\n' > stage/loader/entries/alos.conf
 printf 'title Al OS (debug: chatty boot)\nlinux /boot/vmlinuz-lts\ninitrd /boot/initramfs-lts.xz\noptions console=tty0 aldebug=1 loglevel=7 ignore_loglevel\n' > stage/loader/entries/alos-debug.conf
-printf 'title Al OS (serial console, 115200)\nlinux /boot/vmlinuz-lts\ninitrd /boot/initramfs-lts.xz\noptions console=tty0 console=ttyS0,115200\n' > stage/loader/entries/alos-serial.conf
 install -m 755 build/llama-completion stage/alos/llama-completion
 # v0.7 memory: static almem (SQLite inside), static Lua 5.4, the embedder, its wrappers and the embedder model
 install -m 755 build/mem/almem build/mem/lua build/llama-embedding stage/alos/
