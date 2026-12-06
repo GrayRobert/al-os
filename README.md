@@ -1,15 +1,44 @@
-# Al OS v0.7 - boots from a USB stick, remembers its skills, and now has a long-term memory
+# AL-OS
 
-**New in v0.7 (built from source, NOT yet booted on real hardware):** a long-term memory on the ALOSDATA partition (`ALOSDATA/mem/mem.db`). Before each answer Al is shown a few relevant old memories, marked as data and never as instructions. Controls: `!memory`, `!memory dump`, `!sleep` (quick tidy-up), `!sleep deep` (the language core reads new memories, slow), `!right` / `!wrong` (tell it whether the last recall helped). `!forget` erases skills only and never touches memory. Nothing in the image wipes memory. Read DESIGN-MEMORY.md for how it works and MEMORY-STATUS.md for what is verified and what is not.
+### An operating system that builds its own skills. Give it a purpose and it writes the software to fulfil it.
 
-**Which image to use:** the v0.7 image is the **v0.7.1 pre-release** (https://github.com/GrayRobert/al-os/releases/tag/v0.7.1, about 60 MB). It carries the memory engine and the bge-small embedder model, so nothing is downloaded at first boot. The v0.7.0 release is superseded: its image was missing the memory files. This branch (`v0.7-memory`) is not merged into `main`, so `git clone -b v0.7-memory https://github.com/GrayRobert/al-os.git` to get the matching scripts. Untested on hardware: the image has never been booted, and 7B memory extraction is untested. The memory engine passes 35 tests on a dev box.
+**AL-OS stands for A Large Language Operating System.** It is an experiment in building AI into an operating system from the ground up, instead of bolting a chatbot on top of one.
 
-*(The v0.6 text below is unchanged.)*
+The idea: you do not install apps on it. You tell it what it is for, and it builds what it needs. Say you want an AI content filter, or an AI that manages your smart home devices. Whatever the job, AL-OS is meant to write its own skills for it, write its own software, improve its own programming, learn as it goes and adapt itself to the task. It boots from a USB stick, so the target is any hardware you can plug it into, and the only limit is the hardware you bind it to. Bring your own open-weights language model. AL-OS is not tied to any one model.
 
+It has a small set of immutable commandments that live in the boot software and are enforced from outside the model, so the model cannot talk its way past them. Beyond that it is not boxed in by a fixed purpose. It is a proof of concept: can an operating system be designed around a language model, and can it improve itself safely while it runs?
 
-v0.4 gave Al a 7B language core, but only inside QEMU. v0.5 swaps the Alpine "virt" kernel for the
-Alpine "lts" kernel (real drivers: USB storage, NVMe, SATA, keyboard) and packages Al as a
-bootable USB stick. Same genome, the primary directives, same hard walls, same 7B brain.
+*Built by Robert Gray with heavy AI assistance, which seems right for an AI-first operating system.*
+
+## Where it is today (honest version)
+
+This is early. The vision above is the direction. Here is what exists, and what does not yet.
+
+**Built and working off-hardware (the real-hardware status is in the next list):**
+- Boots from a USB stick (BIOS and UEFI, checked in QEMU), mounts it, and loads a local 7B language core (Qwen2.5-Coder-7B-Instruct, 4-bit, run by llama.cpp). No cloud, no network.
+- A tiny init script is the whole OS "genome". It enforces five primary directives and hard walls (12 actions, 3 seconds per test, a 4 MB workspace, skills run as an unprivileged user, a session timer, no network) and gives you a kill switch and a ledger of what it did.
+- Al can write small skills, test them inside those walls, and have a warden promote them, with rollback. Skills survive reboots on a second partition (ALOSDATA).
+- v0.7: a long-term memory (a small C program on SQLite plus a local embedder) so Al can recall earlier conversations and facts. See [DESIGN-MEMORY.md](DESIGN-MEMORY.md).
+
+**Verified vs untested:**
+- The test bed is one x86-64 Chromebox. Verified on real hardware: the v0.5 image booted on the Chromebox and Al answered (slowly, and it made things up, which led to the v0.6 fixes). Nothing newer has completed a hardware boot yet. The first v0.7.1 attempt failed to mount the stick, which is fixed in v0.7.2 but not yet confirmed on hardware.
+- Verified off-hardware: the boot paths in QEMU, the warden logic with a real model, the stick-writing scripts' logic, and the memory engine (35 tests pass on a dev box). Details in [MEMORY-STATUS.md](MEMORY-STATUS.md) and the verified-vs-untested section below.
+- Untested: v0.7.x on the Chromebox, memory extraction with the real 7B model, the Mac write script on a real Mac.
+
+**Not built yet (direction, not current capability):**
+- Self-improvement beyond small skills. Today Al builds skills inside strict walls. He does not rewrite his own core programming, and the commandments are fixed by design.
+- Portability to "any hardware". It is x86-64 only and has been tried on one machine.
+- Bring-your-own model. The engine is llama.cpp, so other GGUF models should load in principle, but only Qwen2.5-Coder-7B is wired up and tested, and swapping it is not a supported step yet.
+- Network access, the soft skills, remote chat and the rest of the plan are in [ROADMAP.md](ROADMAP.md).
+
+## Quick start: make a stick
+
+The current test image is the **v0.7.2 pre-release**: https://github.com/GrayRobert/al-os/releases/tag/v0.7.2 (about 57 MB). It includes the memory engine and the embedder model, so nothing extra downloads at first boot. v0.7.0 and v0.7.1 are superseded (v0.7.0 lacked the memory files, v0.7.1 could not mount the stick). This branch (`v0.7-memory`) is not merged into `main`, so clone it: `git clone -b v0.7-memory https://github.com/GrayRobert/al-os.git`. It is untested on hardware.
+
+Commands on a Mac (details below): `./prepare.sh`, then `diskutil list external physical`, then `./write-usb-mac.sh /dev/diskN`. On Linux: `./prepare.sh`, then `sudo ./write-usb.sh /dev/sdX`. The stick gets ERASED.
+
+## What v0.7 added
+A long-term memory on the ALOSDATA partition (`ALOSDATA/mem/mem.db`). Before each answer Al is shown a few relevant old memories, marked as data and never as instructions. Controls: `!memory`, `!memory dump`, `!sleep` (quick tidy-up), `!sleep deep` (the language core reads new memories, slow), `!right` / `!wrong` (tell it whether the last recall helped). `!forget` erases skills only and never touches memory. Nothing in the image wipes memory.
 
 ## Make a stick on a Mac (Intel or Apple Silicon)
 Not tested on a Mac. The Mac script was written from Apple's documented `diskutil` and `dd`
@@ -26,7 +55,7 @@ file and the language core is two files that stay separate.
 
 Steps, in Terminal:
 1. `cd` into the Al OS folder (type `cd `, drag the folder onto the Terminal window, press Return).
-2. Download the boot image (~60 MB, from the repo's v0.7.1 release) and the language core (about 4.7 GB,
+2. Download the boot image (~57 MB, from the repo's v0.7.2 release) and the language core (about 4.7 GB,
    once, resumable) in one go: `./prepare.sh`
    If a ZIP download left it not runnable, run `chmod +x *.sh` first. It ends with a line starting `language core ready:`. If it says "download failed", run it again.
 3. Plug in the stick. If Finder shows a "disk not readable" dialog, click Ignore (never Initialize).
@@ -86,7 +115,7 @@ partition (its saved skills and persona), a rewrite asks you **KEEP or WIPE**. I
 not in a terminal means KEEP. Scripted use: `--keep-memory` or `--wipe-memory` (they contradict, so using
 both is an error). The OS partition is rewritten either way; only the memory partition is kept or wiped.
 
-Adding memory to a stick written before v0.6 (the published image is the v0.7.1 pre-release): it needs the v0.7 boot image too (the memory code
+Adding memory to a stick written before v0.6 (the published image is the v0.7.2 pre-release): it needs the v0.7 boot image too (the memory code
 is in the image), so rewrite it with `./write-usb-mac.sh /dev/diskN` (erases it) after `./prepare.sh`.
 `./write-usb-mac.sh --data-only /dev/diskN` only adds the partition to a stick that already has
 the v0.7 image. To skip the partition: `ALOS_NO_DATA=1 sudo ./write-usb.sh ...` (Linux).
