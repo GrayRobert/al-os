@@ -30,6 +30,21 @@ case "$DEV" in
   *) echo "usage: ./write-usb-mac.sh /dev/diskN   (whole disk, no 's1' on the end)"; diskutil list external physical; exit 1 ;;
 esac
 sz() { { wc -c < "$1"; } 2>/dev/null | tr -d ' '; }
+# macOS re-mounts a volume the moment the partition table changes (even a stale ALOSDATA from the old stick contents).
+# unmount_all unmounts every volume of the stick, retries, and checks that none is mounted before it returns.
+unmount_all() {
+  _b=${DEV#/dev/}; _i=0
+  while [ "$_i" -lt 10 ]; do
+    diskutil unmountDisk "$DEV" >/dev/null 2>&1 || diskutil unmountDisk force "$DEV" >/dev/null 2>&1 || true
+    _m=0
+    for _p in $(diskutil list "$DEV" 2>/dev/null | grep -o "${_b}s[0-9][0-9]*" | sort -u); do
+      diskutil info "/dev/$_p" 2>/dev/null | grep -Eq 'Mounted: +Yes' && _m=1
+    done
+    [ "$_m" = 0 ] && return 0
+    sleep 1; _i=$((_i+1))
+  done
+  return 1
+}
 
 if [ "$DATAONLY" = 0 ]; then
 # 1. Everything we need must be here BEFORE anything is erased.
@@ -133,7 +148,7 @@ make_data() {
   AVAIL=$(( SIZE / 512 - DATA_START - 2048 ))
   [ "$AVAIL" -gt 67108864 ] && AVAIL=67108864      # cap at 32 GiB
   if [ "$AVAIL" -lt 1048576 ]; then echo "No room for a data partition (needs 512 MB past the OS partition). Al will not remember skills between boots."; return 0; fi
-  diskutil unmountDisk "$DEV" >/dev/null || die "cannot unmount $DEV"
+  unmount_all || die "cannot unmount $DEV"
   MBRF=$(mktemp /tmp/alos-mbr.XXXXXX); ENT=$(mktemp /tmp/alos-ent.XXXXXX)
   sudo dd if="$RAW" of="$MBRF" bs=512 count=1 2>/dev/null || die "cannot read the stick's partition table"
   [ "$(dd if="$MBRF" bs=1 skip=510 count=2 2>/dev/null | od -An -tx1 | tr -d ' \n')" = 55aa ] || die "the stick has no valid partition table"
@@ -148,15 +163,19 @@ make_data() {
   rm -f "$MBRF" "$ENT"; sync
   i=0; while ! diskutil info "${DEV}s2" >/dev/null 2>&1 && [ $i -lt 15 ]; do sleep 1; i=$((i+1)); done
   diskutil info "${DEV}s2" >/dev/null 2>&1 || die "macOS has not noticed the new partition. Unplug the stick, plug it back in, then run: ./write-usb-mac.sh --data-only $DEV"
-  diskutil unmount "${DEV}s2" >/dev/null 2>&1 || true
-  sudo newfs_msdos -F 32 -v ALOSDATA "/dev/r${DEV#/dev/}s2" >/dev/null || die "could not format the data partition"
+  # macOS mounts the partition again as soon as it appears: unmount everything right before newfs, and retry if it slips back
+  _n=0
+  until unmount_all && sudo newfs_msdos -F 32 -v ALOSDATA "/dev/r${DEV#/dev/}s2" >/dev/null; do
+    _n=$((_n+1)); [ "$_n" -ge 4 ] && die "could not format the data partition (the stick keeps being mounted). Unplug and replug it, then run: ./write-usb-mac.sh --data-only --wipe-memory $DEV"
+    sleep 2
+  done
 }
 
 # Put the saved ALOSDATA partition entry back after the image write replaced the partition table.
 # Only the 16-byte entry is written; the data past the OS partition was never touched.
 restore_mem() {
   echo "Restoring the partition entry for Al's memory..."
-  diskutil unmountDisk "$DEV" >/dev/null || die "cannot unmount $DEV"
+  unmount_all || die "cannot unmount $DEV"
   MBRF=$(mktemp /tmp/alos-mbr.XXXXXX)
   sudo dd if="$RAW" of="$MBRF" bs=512 count=1 2>/dev/null || die "cannot read the stick's partition table"
   [ "$(dd if="$MBRF" bs=1 skip=462 count=16 2>/dev/null | od -An -tx1 | tr -d ' \n')" = 00000000000000000000000000000000 ] || die "partition 2 is unexpectedly in use after the write. Al's memory was not erased by this script."
@@ -171,7 +190,7 @@ restore_mem() {
 if [ "$DATAONLY" = 1 ]; then
   # reaching here with memory present means WIPE was chosen: free the entry so make_data rebuilds it
   if [ "$MEM" = present ]; then
-    diskutil unmountDisk "$DEV" >/dev/null || die "cannot unmount $DEV"
+    unmount_all || die "cannot unmount $DEV"
     MBRF=$(mktemp /tmp/alos-mbr.XXXXXX)
     sudo dd if="$RAW" of="$MBRF" bs=512 count=1 2>/dev/null || die "cannot read the stick's partition table"
     dd if=/dev/zero of="$MBRF" bs=1 seek=462 count=16 conv=notrunc 2>/dev/null
@@ -183,7 +202,7 @@ if [ "$DATAONLY" = 1 ]; then
   echo "Done. The ALOSDATA partition is on $DEV. Unplug it."; exit 0
 fi
 # 3. Unmount, then write to the raw device (rdisk is much faster than disk).
-diskutil unmountDisk "$DEV" || die "cannot unmount $DEV. Close Finder windows or apps using the stick and retry."
+unmount_all || die "cannot unmount $DEV. Close Finder windows or apps using the stick and retry."
 echo "Writing the OS image (you will be asked for your Mac password; ~1-3 min, no progress bar,"
 echo "press Control+T to see progress)..."
 $XZ usb-template.img.xz | sudo dd of="$RAW" bs=4m
