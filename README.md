@@ -19,7 +19,7 @@ This is early. The vision above is the direction. Here is what exists, and what 
 - v0.7: a long-term memory (a small C program on SQLite plus a local embedder) so Alice can recall earlier conversations and facts. See [DESIGN-MEMORY.md](DESIGN-MEMORY.md).
 
 **Verified vs untested:**
-- The test bed is one x86-64 Chromebox. Verified on real hardware: the v0.5 image booted on the Chromebox and Alice answered (slowly, and it made things up, which led to the v0.6 fixes). v0.7.1 failed to mount the stick, which v0.7.2 fixed. v0.7.2 was the first v0.7 image tried on the Chromebox, and that test found the memory and display bugs fixed in later releases. v0.7.4, the current image, has not been tested on hardware yet.
+- The test bed is one x86-64 Chromebox. Verified on real hardware: the v0.5 image booted on the Chromebox and Alice answered (slowly, and it made things up, which led to the v0.6 fixes). v0.7.1 failed to mount the stick, which v0.7.2 fixed. v0.7.3 then booted on the Chromebox with memory on and recall working, though answers were slow (20 to 40 seconds each on the CPU). That test found the issues fixed in v0.7.4, the current image, which has not been tested on hardware yet.
 - Verified off-hardware: the boot paths in QEMU, the warden logic with a real model, the stick-writing scripts' logic, and the memory engine (35 tests pass on a dev box). Details in [MEMORY-STATUS.md](MEMORY-STATUS.md) and [TESTING.md](TESTING.md).
 - Untested: v0.7.x on the Chromebox, memory extraction with the real 7B model, the Mac write script on a real Mac.
 
@@ -31,7 +31,7 @@ This is early. The vision above is the direction. Here is what exists, and what 
 
 ## Quick start: make a stick
 
-The current test image is the **v0.7.4 pre-release**: https://github.com/GrayRobert/al-os/releases/tag/v0.7.4 (about 57 MB). It includes the memory engine and the embedder model, so nothing extra downloads at first boot. v0.7.0, v0.7.1, v0.7.2 and v0.7.3 are superseded (v0.7.0 lacked the memory files, v0.7.1 could not mount the stick, v0.7.2 and v0.7.3 predate later memory, display and skill fixes). This branch (`v0.7-memory`) is not merged into `main`, so clone it: `git clone -b v0.7-memory https://github.com/GrayRobert/al-os.git`. It is untested on hardware.
+The current test image is the **v0.7.4 pre-release**: https://github.com/GrayRobert/al-os/releases/tag/v0.7.4 (about 57 MB). It includes the memory engine and the embedder model, so nothing extra downloads at first boot. v0.7.0, v0.7.1, v0.7.2 and v0.7.3 are superseded (v0.7.0 lacked the memory files, v0.7.1 could not mount the stick, v0.7.2 and v0.7.3 predate later memory, display and skill fixes). This branch (`v0.7-memory`) is not merged into `main`, so clone it: `git clone -b v0.7-memory https://github.com/GrayRobert/al-os.git`. The latest image, v0.7.4, is untested on hardware; v0.7.3 is the last one that has booted on it.
 
 Commands on a Mac (details below): `./prepare.sh`, then `diskutil list external physical`, then `./write-usb-mac.sh /dev/diskN`. On Linux: `./prepare.sh`, then `sudo ./write-usb.sh /dev/sdX`. The stick gets ERASED.
 
