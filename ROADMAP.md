@@ -75,6 +75,8 @@ A secure remote door, so you can chat like we do now, without sitting at the scr
 - Sensors and a bit of hardware: a webcam, a GPIO pin, a printer.
 - Skills that write skills, reviewed by you before they go live.
 - Startup warm-up (idea from the owner; not needed now, a later version): load the language core during the boot and greeting sequence, with a loading animation or notice, so the first interaction is not a 2 to 3 minute wait. Same work as today, just hidden inside the startup.
+- Automatic sleep: memory consolidation runs by itself when he has been idle for a while and every N turns, so nothing has to be typed. The manual !sleep command stays for testing.
+- A clean ASCII art UI to replace the verbose boot and debug output (idea from the owner): a tidy screen for normal use, with the chatty output kept for the debug entry.
 
 ## Where this bumps into the walls (honestly)
 Today's hard walls are: 12 actions, 3 seconds per test, 4 MB workspace, no network card, skills run
