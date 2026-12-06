@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds the Al OS v0.7 boot image (usb-template.img.xz) from nothing but this repo and
+# Builds the AL-OS v0.7 boot image (usb-template.img.xz) from nothing but this repo and
 # pinned downloads. One command: ./build.sh   (Linux, x86_64; about 15 min the first time)
 #
 # What it does:
@@ -146,14 +146,14 @@ UI menu.c32
 PROMPT 0
 TIMEOUT 100
 DEFAULT alos
-MENU TITLE --- Al OS v0.7 ---
+MENU TITLE --- AL-OS v0.7 ---
 LABEL alos
-  MENU LABEL Al OS (screen)
+  MENU LABEL AL-OS (screen)
   LINUX /boot/vmlinuz-lts
   INITRD /boot/initramfs-lts.xz
   APPEND console=tty0
 LABEL debug
-  MENU LABEL Al OS (debug: chatty boot, shows kernel messages)
+  MENU LABEL AL-OS (debug: chatty boot, shows kernel messages)
   LINUX /boot/vmlinuz-lts
   INITRD /boot/initramfs-lts.xz
   APPEND console=tty0 aldebug=1 loglevel=7 ignore_loglevel
@@ -161,14 +161,14 @@ CFG
 ( cd build/sdb && ar x "../dl/$SDB" && tar -xf data.tar.* ./usr/lib/systemd/boot/efi/systemd-bootx64.efi )
 cp build/sdb/usr/lib/systemd/boot/efi/systemd-bootx64.efi stage/EFI/BOOT/BOOTX64.EFI
 printf 'timeout 10\ndefault alos.conf\n' > stage/loader/loader.conf
-printf 'title Al OS (screen)\nlinux /boot/vmlinuz-lts\ninitrd /boot/initramfs-lts.xz\noptions console=tty0\n' > stage/loader/entries/alos.conf
-printf 'title Al OS (debug: chatty boot)\nlinux /boot/vmlinuz-lts\ninitrd /boot/initramfs-lts.xz\noptions console=tty0 aldebug=1 loglevel=7 ignore_loglevel\n' > stage/loader/entries/alos-debug.conf
+printf 'title AL-OS (screen)\nlinux /boot/vmlinuz-lts\ninitrd /boot/initramfs-lts.xz\noptions console=tty0\n' > stage/loader/entries/alos.conf
+printf 'title AL-OS (debug: chatty boot)\nlinux /boot/vmlinuz-lts\ninitrd /boot/initramfs-lts.xz\noptions console=tty0 aldebug=1 loglevel=7 ignore_loglevel\n' > stage/loader/entries/alos-debug.conf
 install -m 755 build/llama-completion stage/alos/llama-completion
 # v0.7 memory: static almem (SQLite inside), static Lua 5.4, the embedder, its wrappers and the embedder model
 install -m 755 build/mem/almem build/mem/lua build/llama-embedding stage/alos/
 install -m 755 src/mem/alos-embed src/mem/alos-extract stage/alos/
 install -m 644 build/mem/embed.gguf stage/alos/embed.gguf
-printf 'Al OS v0.7\nkernel %s\nllama.cpp b13001\nsqlite 3.54.1\nlua 5.4.9\nembedder bge-small-en-v1.5 Q8_0\n' "$KVER" > stage/alos/version
+printf 'AL-OS v0.7\nkernel %s\nllama.cpp b13001\nsqlite 3.54.1\nlua 5.4.9\nembedder bge-small-en-v1.5 Q8_0\n' "$KVER" > stage/alos/version
 
 TOTAL=$(cat stage/boot/vmlinuz-lts stage/boot/initramfs-lts.xz stage/alos/llama-completion stage/alos/almem stage/alos/lua stage/alos/llama-embedding stage/alos/embed.gguf stage/EFI/BOOT/BOOTX64.EFI stage/boot/syslinux/* | wc -c)
 [ "$TOTAL" -lt 100000000 ] || die "staged files are $TOTAL bytes; the image only keeps its first 128 MB. Raise the truncate size in mktemplate.sh."
