@@ -1,5 +1,5 @@
 #!/bin/sh
-# Writes Al OS v0.5 to a USB stick. ERASES the whole stick. Linux only.
+# Writes Al OS v0.7 to a USB stick. ERASES the whole stick. Linux only.
 # Usage: sudo ./write-usb.sh [--keep-memory | --wipe-memory] /dev/sdX   (the WHOLE disk, e.g. /dev/sdb, not /dev/sdb1)
 # Al's memory lives on the ALOSDATA partition. It is created once, when the stick has none. If the stick already
 # has it, the script asks: KEEP (default when not run in a terminal) or WIPE. It never wipes it silently.
@@ -28,6 +28,14 @@ for c in lsblk xz dd mount umount; do command -v "$c" >/dev/null 2>&1 || die "$c
 # 1. Everything we need must be here BEFORE anything is erased.
 [ -f usb-template.img.xz ] || die "usb-template.img.xz is missing from this folder. Run ./prepare.sh, it downloads it."
 xz -t usb-template.img.xz || die "usb-template.img.xz is damaged. Get a fresh copy."
+# The image must be the one this checkout pins (IMAGE-SHA256). An old cached image is refused BEFORE anything is erased.
+hashof() { if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1" | cut -d' ' -f1; else shasum -a 256 "$1" | cut -d' ' -f1; fi; }
+if [ -z "$ALOS_SKIP_HASH" ]; then
+  EXPECT=$(cut -d' ' -f1 IMAGE-SHA256 2>/dev/null)
+  [ -n "$EXPECT" ] || die "IMAGE-SHA256 is missing. Nothing was erased."
+  [ "$(hashof usb-template.img.xz)" = "$EXPECT" ] \
+    || die "usb-template.img.xz is not the image this folder expects (an older or different one). Run: rm -f usb-template.img.xz && ./prepare.sh   Nothing was erased."
+fi
 B1=brain/brain-00001-of-00002.gguf; B2=brain/brain-00002-of-00002.gguf
 [ "$(wc -c < "$B1" 2>/dev/null || echo 0)" = 3993201376 ] && [ "$(wc -c < "$B2" 2>/dev/null || echo 0)" = 689872288 ] \
   || die "the language core is not fully downloaded. Run ./prepare.sh (as your normal user, not sudo) first. Nothing was erased."
@@ -86,9 +94,9 @@ else
   [ "$MEMACT" = keep ] && echo "No existing memory partition on this stick; a new one will be created."
 fi
 if [ "$MEM" = present ] && [ "$MEMACT" = keep ]; then
-  echo "About to rewrite the OS partition on $DEV ($MODEL, $((SIZE/1000000000)) GB, connection: ${TRAN:-unknown}) and put Al OS v0.5 on it. Al's memory partition is kept."
+  echo "About to rewrite the OS partition on $DEV ($MODEL, $((SIZE/1000000000)) GB, connection: ${TRAN:-unknown}) and put Al OS v0.7 on it. Al's memory partition is kept."
 else
-  echo "About to ERASE everything on $DEV ($MODEL, $((SIZE/1000000000)) GB, connection: ${TRAN:-unknown}) and put Al OS v0.5 on it."
+  echo "About to ERASE everything on $DEV ($MODEL, $((SIZE/1000000000)) GB, connection: ${TRAN:-unknown}) and put Al OS v0.7 on it."
 fi
 [ "$TRAN" = usb ] || echo "WARNING: $DEV does not report itself as USB. Make sure it is the stick."
 lsblk -o NAME,SIZE,FSTYPE,LABEL,MOUNTPOINT "$DEV"
