@@ -27,16 +27,17 @@ kill switch. Booted and answered on a real Chromebox.
 A graph memory on ALOSDATA (SQLite, one small static program `almem`): spreading-activation recall, Hebbian strengthening, forgetting by disuse, sleep consolidation, facts that supersede without erasing, and a static Lua 5.4 for Alice's later self-written code. Alice's core rules stay outside anything it can edit. Design: DESIGN-MEMORY.md. Honest status: MEMORY-STATUS.md.
 Later, not in v0.7: policy generations with an eval gate (v0.7.1), image memory and a camera that recognises you with your consent (after skills), a bigger machine (see DESIGN-MEMORY.md section 18).
 
-## Stage 2b: v0.8, first contact with the network (was v0.7)
-Small on purpose. Wired Ethernet and DHCP, nothing else.
-- Network drivers in the kernel, a DHCP client at boot, a `!net` command that shows the address and
-  whether he is online.
-- Network is OFF until you type `!net on`. It turns off again at the end of the session.
-- One read-only tool: `fetch <url>`, plain HTTP GET only, size-capped, output treated as text he reads.
-  No POST, no downloads that run, no cookies.
-- Everything he fetches goes in the ledger: URL, bytes, when.
-- Done when: you ask "what is the weather in Dublin" and he fetches a page and answers, and the
-  ledger shows exactly what he touched.
+## Stage 2b: v0.8, WiFi, read-only web and a secrets vault (built, untested on the real Chromebox)
+The Chromebox has no Ethernet nearby, so the first network is WiFi (Intel Wireless-AC 7265, iwlwifi driver, two firmware files).
+- At boot Alice's OS asks for the WiFi name and password (the password is hidden as you type). Enter skips it and stays offline.
+  `!wifi` connects later; `!wifi forget` removes the saved network.
+- Secrets vault: the WiFi details can be remembered in `ALOSDATA/vault/vault.bin`, encrypted (Argon2id key from a master password you
+  type at boot, XChaCha20-Poly1305). Nothing secret goes in a log, the ledger, memory or Alice's prompt.
+- Two read-only tools for Alice: `DO search | words` (Wikipedia's search, which answers programs) and `DO fetch | https://address`.
+  https only, GET only, size capped, certificate and host name checked, no redirects followed, no IP addresses or local names,
+  and you approve every page (y = once, a = this site until power off). Web text comes back marked as untrusted data.
+- Done when: you ask her to look something up, she asks to search, you approve, she answers from the page, and `!log` shows what she read.
+- Not in v0.8: general web search engines (they block programs), logging in to sites, downloads, WiFi for companies or hotels.
 
 ## Stage 3: v0.9, soft skills (was v0.8) (knowing what to do with the access)
 Access without know-how is just a cable. A small set of built-in skills, each one a short script with
