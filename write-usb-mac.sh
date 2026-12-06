@@ -1,14 +1,26 @@
 #!/bin/sh
 # Writes Al OS v0.5 to a USB stick FROM A MAC. ERASES the whole stick.
-# Usage: ./write-usb-mac.sh [--data-only] /dev/diskN     (N = the stick's number from `diskutil list external`)
+# Usage: ./write-usb-mac.sh [--data-only] [--keep-memory | --wipe-memory] /dev/diskN     (N = the stick's number from `diskutil list external`)
+# Al's memory lives on the ALOSDATA partition. It is created once, when the stick has none. If the stick already
+# has it, the script asks: KEEP (default when not run in a terminal) or WIPE. It never wipes it silently.
+#   --keep-memory   keep an existing ALOSDATA partition without asking
+#   --wipe-memory   deliberately wipe an existing ALOSDATA partition without asking (for scripted use)
 # Run it as your normal user; it asks for your password itself (sudo) at the write step.
 # Before you run it: ./prepare.sh finished, and usb-template.img.xz is in this folder.
 set -e
 cd "$(dirname "$0")"
 die() { echo "ERROR: $*" >&2; exit 1; }
 [ "$(uname)" = Darwin ] || die "this script is for macOS. On Linux use write-usb.sh"
-DATAONLY=0
-[ "${1:-}" = --data-only ] && { DATAONLY=1; shift; }   # only add the ALOSDATA partition to a stick that already has Al OS
+DATAONLY=0; MEMACT=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --data-only) DATAONLY=1; shift ;;   # only add the ALOSDATA partition to a stick that already has Al OS
+    --keep-memory) [ "$MEMACT" = wipe ] && die "--keep-memory and --wipe-memory contradict each other"; MEMACT=keep; shift ;;
+    --wipe-memory) [ "$MEMACT" = keep ] && die "--keep-memory and --wipe-memory contradict each other"; MEMACT=wipe; shift ;;
+    -*) die "unknown option $1" ;;
+    *) break ;;
+  esac
+done
 DEV=${1:-}
 case "$DEV" in
   /dev/rdisk[0-9]*) DEV=/dev/disk${DEV#/dev/rdisk} ;;
@@ -43,7 +55,62 @@ SIZE=$(echo "$INFO" | grep -E 'Disk Size|Total Size' | head -1 | grep -o '[0-9]*
 [ -n "$SIZE" ] || die "cannot read the size of $DEV"
 [ "$SIZE" -ge 6000000000 ] || die "$DEV is only $((SIZE/1000000)) MB. Need an 8 GB stick or bigger."
 NAME=$(echo "$INFO" | awk -F': *' '/Device \/ Media Name/{print $2}')
-echo "About to ERASE everything on $DEV ($NAME, $((SIZE/1000000000)) GB) and put Al OS v0.5 on it."
+RAW=/dev/r${DEV#/dev/}
+DATA_START=10487808                          # first sector after the 5 GiB OS partition
+
+# 2b. Does the stick already hold Al's memory (an ALOSDATA partition 2)? Decide before anything is erased.
+# Reads the MBR (asks for your Mac password once, here). Entry 2 starts at byte 462 of sector 0.
+MEM=none; CANKEEP=1; ENTSAVE=$(mktemp /tmp/alos-ent2.XXXXXX); MBR0=$(mktemp /tmp/alos-mbr0.XXXXXX)
+sudo dd if="$RAW" of="$MBR0" bs=512 count=1 2>/dev/null || die "cannot read the stick's partition table"
+if [ "$(dd if="$MBR0" bs=1 skip=510 count=2 2>/dev/null | od -An -tx1 | tr -d ' \n')" = 55aa ] \
+   && [ "$(dd if="$MBR0" bs=1 skip=466 count=1 2>/dev/null | od -An -tx1 | tr -d ' \n')" = 0c ]; then
+  VOL=$(diskutil info "${DEV}s2" 2>/dev/null | awk -F': *' '/Volume Name/{print $2}')
+  if [ "$VOL" = ALOSDATA ]; then
+    MEM=present
+    dd if="$MBR0" bs=1 skip=462 count=16 of="$ENTSAVE" 2>/dev/null
+    MSTART=$(od -An -tu4 -j 470 -N 4 "$MBR0" | tr -d ' ')
+    MSIZE=$(od -An -tu4 -j 474 -N 4 "$MBR0" | tr -d ' ')
+    [ -n "$MSTART" ] && [ -n "$MSIZE" ] && [ "$MSTART" -ge "$DATA_START" ] || CANKEEP=0
+  fi
+fi
+rm -f "$MBR0"
+if [ "$MEM" = present ]; then
+  echo "This stick already holds Al's memory (ALOSDATA partition, $(( ${MSIZE:-0} / 2048 )) MB)."
+  if [ "$CANKEEP" = 0 ]; then
+    [ "$MEMACT" = keep ] && die "the ALOSDATA partition is not where this script can preserve it. Nothing was erased. Back it up, or use --wipe-memory."
+    echo "It sits somewhere this script cannot preserve while rewriting the OS, so keeping it is not possible."
+  fi
+  if [ -z "$MEMACT" ]; then
+    if [ -t 0 ]; then
+      [ "$DATAONLY" = 1 ] || echo "The OS and language core are rewritten either way. Al's memory is only erased if you say WIPE."
+      while :; do
+        if [ "$CANKEEP" = 1 ]; then printf 'Type KEEP to keep his memory, or WIPE to erase it: '; else printf 'Type WIPE to erase it and continue (anything else stops): '; fi
+        read -r ANS || die "no answer, nothing written"
+        case "$ANS" in
+          KEEP) [ "$CANKEEP" = 1 ] && { MEMACT=keep; break; } ;;
+          WIPE) MEMACT=wipe; break ;;
+          *) [ "$CANKEEP" = 0 ] && die "not confirmed, nothing written" ;;
+        esac
+      done
+    else
+      [ "$CANKEEP" = 1 ] || die "not a terminal and no --wipe-memory given. Nothing was erased."
+      echo "Not a terminal, so keeping it. (Use --wipe-memory to erase it deliberately.)"
+      MEMACT=keep
+    fi
+  fi
+  [ "$MEMACT" = wipe ] && echo "Al's memory WILL BE WIPED." || echo "Al's memory will be KEPT."
+  if [ "$DATAONLY" = 1 ] && [ "$MEMACT" = keep ]; then
+    rm -f "$ENTSAVE"; echo "Nothing to do: the stick already has Al's memory partition."; exit 0
+  fi
+else
+  rm -f "$ENTSAVE"
+  [ "$MEMACT" = keep ] && echo "No existing memory partition on this stick; a new one will be created."
+fi
+if [ "$MEM" = present ] && [ "$MEMACT" = keep ]; then
+  echo "About to rewrite the OS partition on $DEV ($NAME, $((SIZE/1000000000)) GB) and put Al OS v0.5 on it. Al's memory partition is kept."
+else
+  echo "About to ERASE everything on $DEV ($NAME, $((SIZE/1000000000)) GB) and put Al OS v0.5 on it."
+fi
 diskutil list "$DEV"
 printf 'Type the device name (%s) to confirm: ' "$DEV"
 read -r OK
@@ -54,7 +121,6 @@ read -r OK
 # The MBR partition table is edited by hand because macOS has no tool for adding a partition to an MBR disk.
 le32() { printf "\\$(printf '%03o' $(($1 & 255)))\\$(printf '%03o' $((($1 >> 8) & 255)))\\$(printf '%03o' $((($1 >> 16) & 255)))\\$(printf '%03o' $((($1 >> 24) & 255)))"; }
 make_data() {
-  DATA_START=10487808                          # first sector after the 5 GiB OS partition
   echo "$INFO" | grep -E 'Block Size' | grep -q '512 Bytes' || { echo "Skipping the data partition: this stick does not use 512-byte sectors."; return 0; }
   AVAIL=$(( SIZE / 512 - DATA_START - 2048 ))
   [ "$AVAIL" -gt 67108864 ] && AVAIL=67108864      # cap at 32 GiB
@@ -78,14 +144,37 @@ make_data() {
   sudo newfs_msdos -F 32 -v ALOSDATA "/dev/r${DEV#/dev/}s2" >/dev/null || die "could not format the data partition"
 }
 
+# Put the saved ALOSDATA partition entry back after the image write replaced the partition table.
+# Only the 16-byte entry is written; the data past the OS partition was never touched.
+restore_mem() {
+  echo "Restoring the partition entry for Al's memory..."
+  diskutil unmountDisk "$DEV" >/dev/null || die "cannot unmount $DEV"
+  MBRF=$(mktemp /tmp/alos-mbr.XXXXXX)
+  sudo dd if="$RAW" of="$MBRF" bs=512 count=1 2>/dev/null || die "cannot read the stick's partition table"
+  [ "$(dd if="$MBRF" bs=1 skip=462 count=16 2>/dev/null | od -An -tx1 | tr -d ' \n')" = 00000000000000000000000000000000 ] || die "partition 2 is unexpectedly in use after the write. Al's memory was not erased by this script."
+  dd if="$ENTSAVE" of="$MBRF" bs=1 seek=462 conv=notrunc 2>/dev/null
+  sudo dd if="$MBRF" of="$RAW" bs=512 count=1 conv=notrunc 2>/dev/null || die "cannot write the partition table. The memory data itself was not touched."
+  rm -f "$MBRF" "$ENTSAVE"; sync
+  i=0; while ! diskutil info "${DEV}s2" >/dev/null 2>&1 && [ $i -lt 15 ]; do sleep 1; i=$((i+1)); done
+  VOL=$(diskutil info "${DEV}s2" 2>/dev/null | awk -F': *' '/Volume Name/{print $2}')
+  [ "$VOL" = ALOSDATA ] || die "partition 2 came back without the ALOSDATA name. Al's memory was not erased by this script. Unplug and replug the stick, then check it."
+}
+
 if [ "$DATAONLY" = 1 ]; then
-  RAW=/dev/r${DEV#/dev/}
+  # reaching here with memory present means WIPE was chosen: free the entry so make_data rebuilds it
+  if [ "$MEM" = present ]; then
+    diskutil unmountDisk "$DEV" >/dev/null || die "cannot unmount $DEV"
+    MBRF=$(mktemp /tmp/alos-mbr.XXXXXX)
+    sudo dd if="$RAW" of="$MBRF" bs=512 count=1 2>/dev/null || die "cannot read the stick's partition table"
+    dd if=/dev/zero of="$MBRF" bs=1 seek=462 count=16 conv=notrunc 2>/dev/null
+    sudo dd if="$MBRF" of="$RAW" bs=512 count=1 conv=notrunc 2>/dev/null || die "cannot write the partition table"
+    rm -f "$MBRF" "$ENTSAVE"; sync
+  fi
   make_data
   diskutil eject "$DEV" >/dev/null 2>&1 || true
   echo "Done. The ALOSDATA partition is on $DEV. Unplug it."; exit 0
 fi
 # 3. Unmount, then write to the raw device (rdisk is much faster than disk).
-RAW=/dev/r${DEV#/dev/}
 diskutil unmountDisk "$DEV" || die "cannot unmount $DEV. Close Finder windows or apps using the stick and retry."
 echo "Writing the OS image (you will be asked for your Mac password; ~1-3 min, no progress bar,"
 echo "press Control+T to see progress)..."
@@ -104,6 +193,6 @@ cp -X "$B1" "$B2" "$MNT/model/"
 sync
 [ "$(sz "$MNT/model/brain-00001-of-00002.gguf")" = 3993201376 ] && [ "$(sz "$MNT/model/brain-00002-of-00002.gguf")" = 689872288 ] \
   || die "language core copy on the stick has the wrong size. Rerun."
-make_data
+if [ "$MEM" = present ] && [ "$MEMACT" = keep ]; then restore_mem; DATA_NOTE="It keeps Al's existing memory."; else make_data; DATA_NOTE="It has a data partition."; fi
 diskutil eject "$DEV" >/dev/null 2>&1 || diskutil unmountDisk "$DEV" || true
-echo "Done. $DEV is a bootable Al OS stick with a data partition, and has been ejected. Unplug it. Boot the i7 box from it and pick 'Al OS (screen)'."
+echo "Done. $DEV is a bootable Al OS stick. $DATA_NOTE It has been ejected. Unplug it. Boot the i7 box from it and pick 'Al OS (screen)'."
