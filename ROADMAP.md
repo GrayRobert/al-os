@@ -74,7 +74,7 @@ A secure remote door, so you can chat like we do now, without sitting at the scr
 - Several Als on one network, talking to each other (with a ledger on both sides).
 - Sensors and a bit of hardware: a webcam, a GPIO pin, a printer.
 - Skills that write skills, reviewed by you before they go live.
-- Startup warm-up (idea from the owner; not needed now, a later version): load the language core during the boot and greeting sequence, with a loading animation or notice, so the first interaction is not a 2 to 3 minute wait. Same work as today, just hidden inside the startup.
+- Startup warm-up (idea from the owner): shipped in v0.7.3 as a background warm-up during the greeting, together with a RAM copy of the language core (falls back to reading it from the stick). It is untested on hardware. Still open: a loading animation or notice.
 - Automatic sleep: memory consolidation runs by itself when he has been idle for a while and every N turns, so nothing has to be typed. The manual !sleep command stays for testing.
 - A clean ASCII art UI to replace the verbose boot and debug output (idea from the owner): a tidy screen for normal use, with the chatty output kept for the debug entry.
 
