@@ -35,19 +35,19 @@ SERIAL 0 115200
 DEFAULT menu.c32
 PROMPT 0
 TIMEOUT 30
-MENU TITLE --- Al OS v0.5 (QEMU test build) ---
+MENU TITLE --- AL-OS v0.5 (QEMU test build) ---
 LABEL alos
-  MENU LABEL Al OS (screen)
+  MENU LABEL AL-OS (screen)
   LINUX /boot/vmlinuz-lts
   INITRD /boot/initramfs-lts.xz
   APPEND console=tty0
 LABEL serial
-  MENU LABEL Al OS (serial console, 115200)
+  MENU LABEL AL-OS (serial console, 115200)
   LINUX /boot/vmlinuz-lts
   INITRD /boot/initramfs-lts.xz
   APPEND console=tty0 console=ttyS0,115200
 LABEL test
-  MENU LABEL Al OS (QEMU test: serial + small brain)
+  MENU LABEL AL-OS (QEMU test: serial + small brain)
   MENU DEFAULT
   LINUX /boot/vmlinuz-lts
   INITRD /boot/initramfs-lts.xz
@@ -55,7 +55,7 @@ LABEL test
 CFG
   mcopy -o $M .syslinux-test.cfg ::/boot/syslinux/syslinux.cfg
   cat > .alos-test.conf <<'CFG'
-title Al OS v0.5 (QEMU test: serial + small brain)
+title AL-OS v0.5 (QEMU test: serial + small brain)
 linux /boot/vmlinuz-lts
 initrd /boot/initramfs-lts.xz
 options console=tty0 console=ttyS0,115200 almodel=/bootmedia/model/test.gguf
