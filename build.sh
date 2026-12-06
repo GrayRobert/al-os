@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds the Al OS v0.6 boot image (usb-template.img.xz) from nothing but this repo and
+# Builds the Al OS v0.7 boot image (usb-template.img.xz) from nothing but this repo and
 # pinned downloads. One command: ./build.sh   (Linux, x86_64; about 15 min the first time)
 #
 # What it does:
@@ -58,7 +58,9 @@ fetch "$KERNEL" "$KERNEL_URL" "$KERNEL_SHA"
 fetch "$SDB" "$SDB_URL" "$SDB_SHA"
 
 echo "== llama.cpp =="
-[ -x build/llama-completion ] || sh ./build-llama.sh build/llama-completion
+[ -x build/llama-completion ] && [ -x build/llama-embedding ] || sh ./build-llama.sh build/llama-completion build/llama-embedding
+echo "== memory (almem, Lua, embedder model) =="
+sh ./build-mem.sh
 
 echo "== staging =="
 rm -rf stage build/rootfs build/kernel build/sdb
@@ -114,7 +116,7 @@ print("src/init module list matches MODULES")
 PYEOF
 install -m 755 src/init build/rootfs/init
 # the applets init needs must exist in the userland
-for a in sh insmod findfs mount umount su timeout setsid sha256sum poweroff nproc clear awk sed grep tr cut sort uniq wc head tail rev expr tac fold cat ls cp mv rm mkdir; do
+for a in mktemp sh insmod findfs mount umount su timeout setsid sha256sum poweroff nproc clear awk sed grep tr cut sort uniq wc head tail rev expr tac fold cat ls cp mv rm mkdir; do
   [ -e "build/rootfs/bin/$a" ] || [ -e "build/rootfs/usr/bin/$a" ] || [ -e "build/rootfs/sbin/$a" ] || [ -e "build/rootfs/usr/sbin/$a" ] \
     || die "the Alpine userland has no '$a' (init needs it)"
 done
@@ -153,9 +155,13 @@ printf 'title Al OS (screen)\nlinux /boot/vmlinuz-lts\ninitrd /boot/initramfs-lt
 printf 'title Al OS (debug: chatty boot)\nlinux /boot/vmlinuz-lts\ninitrd /boot/initramfs-lts.xz\noptions console=tty0 aldebug=1 loglevel=7 ignore_loglevel\n' > stage/loader/entries/alos-debug.conf
 printf 'title Al OS (serial console, 115200)\nlinux /boot/vmlinuz-lts\ninitrd /boot/initramfs-lts.xz\noptions console=tty0 console=ttyS0,115200\n' > stage/loader/entries/alos-serial.conf
 install -m 755 build/llama-completion stage/alos/llama-completion
-printf 'Al OS v0.6\nkernel %s\nllama.cpp b13001\n' "$KVER" > stage/alos/version
+# v0.7 memory: static almem (SQLite inside), static Lua 5.4, the embedder, its wrappers and the embedder model
+install -m 755 build/mem/almem build/mem/lua build/llama-embedding stage/alos/
+install -m 755 src/mem/alos-embed src/mem/alos-extract stage/alos/
+install -m 644 build/mem/embed.gguf stage/alos/embed.gguf
+printf 'Al OS v0.7\nkernel %s\nllama.cpp b13001\nsqlite 3.54.1\nlua 5.4.9\nembedder bge-small-en-v1.5 Q8_0\n' "$KVER" > stage/alos/version
 
-TOTAL=$(cat stage/boot/vmlinuz-lts stage/boot/initramfs-lts.xz stage/alos/llama-completion stage/EFI/BOOT/BOOTX64.EFI stage/boot/syslinux/* | wc -c)
+TOTAL=$(cat stage/boot/vmlinuz-lts stage/boot/initramfs-lts.xz stage/alos/llama-completion stage/alos/almem stage/alos/lua stage/alos/llama-embedding stage/alos/embed.gguf stage/EFI/BOOT/BOOTX64.EFI stage/boot/syslinux/* | wc -c)
 [ "$TOTAL" -lt 100000000 ] || die "staged files are $TOTAL bytes; the image only keeps its first 128 MB. Raise the truncate size in mktemplate.sh."
 echo "== packing image (staged $((TOTAL/1000000)) MB) =="
 sh ./mktemplate.sh screen
