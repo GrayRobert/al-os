@@ -19,7 +19,7 @@ file and the language core is two files that stay separate.
 
 Steps, in Terminal:
 1. `cd` into the Al OS folder (type `cd `, drag the folder onto the Terminal window, press Return).
-2. Download the boot image (~22 MB, from the repo's v0.6 release) and the language core (about 4.7 GB,
+2. Download the boot image (~22 MB, from the repo's v0.6.0 release) and the language core (about 4.7 GB,
    once, resumable) in one go: `./prepare.sh`
    If a ZIP download left it not runnable, run `chmod +x *.sh` first. It ends with a line starting `language core ready:`. If it says "download failed", run it again.
 3. Plug in the stick. If Finder shows a "disk not readable" dialog, click Ignore (never Initialize).
@@ -74,7 +74,12 @@ the write script. No ALOSDATA partition, or a too-big or corrupt saved state: Al
 It does NOT persist: his chat history, anything outside skills, or a fork he has not promoted.
 Your Mac can read the partition (it shows up as ALOSDATA) under `al/` if you want to look.
 
-Adding memory to a stick written before v0.6: it needs the v0.6 boot image too (the memory code
+The write scripts create the memory partition only if it is absent. If the stick already has an ALOSDATA
+partition (its saved skills and persona), a rewrite asks you **KEEP or WIPE**. It is never wiped silently:
+not in a terminal means KEEP. Scripted use: `--keep-memory` or `--wipe-memory` (they contradict, so using
+both is an error). The OS partition is rewritten either way; only the memory partition is kept or wiped.
+
+Adding memory to a stick written before v0.6 (the published image is the v0.6.0 pre-release): it needs the v0.6 boot image too (the memory code
 is in the image), so rewrite it with `./write-usb-mac.sh /dev/diskN` (erases it) after `./prepare.sh`.
 `./write-usb-mac.sh --data-only /dev/diskN` only adds the partition to a stick that already has
 the v0.6 image. To skip the partition: `ALOS_NO_DATA=1 sudo ./write-usb.sh ...` (Linux).
@@ -152,7 +157,7 @@ What goes in the image, and where it comes from:
 | Packing | `mktemplate.sh`: 5 GiB FAT32 (label ALOS), no root needed |
 
 Easiest: GitHub Actions. In the repo, Actions > build-image > Run workflow (or push a NEW tag such as
-`v0.6`, which also publishes the image as a release asset). Never re-push an existing tag: the workflow
+`v0.6.1`, which also publishes the image as a release asset). Never re-push an existing tag: the workflow
 replaces that release's image, so pushing `v0.5` again would overwrite the boot-tested image. Takes about 15 minutes; the image is
 the `usb-template` artifact.
 
