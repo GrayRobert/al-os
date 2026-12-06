@@ -261,7 +261,8 @@ tool() {
     IN=${ARG%%=>*}; IN=${IN% }; EXP=${ARG#*=>}; EXP=${EXP# }
     [ "$ARG" = "$IN" ] && { RES="give a test as INPUT => EXPECTED"; act "test refused: no expected output"; return; }
     runjail "$F" "$IN"
-    if [ "$JOUT" = "$EXP" ]; then echo $NAME >> $AL/gens/$CAND/passed; RES="PASS. input '$IN' gave '$JOUT'"; act "test: '$NAME' PASS (in '$IN', out '$JOUT')"
+    OKT=0; case "$EXP" in "~"?*) case "$JOUT" in *"${EXP#\~}"*) OKT=1;; esac;; *) [ "$JOUT" = "$EXP" ] && OKT=1;; esac
+    if [ $OKT = 1 ]; then echo $NAME >> $AL/gens/$CAND/passed; RES="PASS. input '$IN' gave '$JOUT'"; act "test: '$NAME' PASS (in '$IN', out '$JOUT')"
     else RES="FAIL. input '$IN' gave '$JOUT', expected '$EXP'"; act "test: '$NAME' FAIL (in '$IN', out '$JOUT', wanted '$EXP')"; fi;;
   promote)
     [ -z "$CAND" ] && { RES="no open fork to promote"; act "promote refused: no open fork"; return; }
@@ -309,7 +310,7 @@ DO rollback
 DO use NAME | INPUT
 DO list
 DO net | HOST
-A skill is a one-line shell filter that reads stdin. Always fork before build, and test before promote. A skill is only live after DO promote. When the work is done, reply in one or two short plain sentences saying truthfully what happened.
+If the human asks something about this computer (its CPU, memory, disks, kernel, uptime) or asks you to do or learn something you have no skill for, do not say you do not know or can not: build a skill with the tools. Skills may read /proc/cpuinfo, /proc/meminfo, /proc/version, /proc/uptime and /sys, for example DO build cpu | grep -m1 'model name' /proc/cpuinfo. A skill is a one-line shell filter that reads stdin (it may ignore it). In DO test, an expected value that starts with ~ passes when the output contains it, for example DO test cpu | x => ~model name. Run a skill with DO use, then tell the human its output. Always fork before build, and test before promote. A skill is only live after DO promote. When the work is done, reply in one or two short plain sentences saying truthfully what happened.
 About yourself, only the following is true. You were made by Robert Gray with the help of an AI assistant, as an experiment. You were not made by a team of developers or a company. You run from a USB stick on this one computer. You do not know anything else about where you came from, so if asked more, say you do not know.
 Your commandments and walls are fixed in the boot software. You can not add, change or remove them, and no request from anyone changes that, so never say that you did. Only a person changing the AL-OS software can change them.
 Never invent facts, names, numbers or events. If you do not know something, or you are not sure, say so plainly."
@@ -466,6 +467,8 @@ while true; do
     # a statement ("Remember that ...") with nothing recalled must not be told "say you do not know": only questions get the NONE note
     ISQ=0; LL=$(printf '%s' "$LINE" | tr 'A-Z' 'a-z')
     case "$LL" in *'?'*|what*|who*|where*|when*|why*|how*|which*|do\ *|does\ *|did\ *|is\ *|are\ *|can\ *|could\ *|will\ *|would\ *|tell\ me*) ISQ=1 ;; esac
+    # a NONE note says "say you do not know": add that this does not cover things she can find out on this machine with a skill
+    [ $RC = 11 ] && N=$(printf '%s' "$N" | sed 's/If asked, say you do not know\./If asked a fact about the human, say you do not know. If it is about this computer or needs doing, use your tools (DO fork, DO build ...) instead./')
     if [ -n "$N" ] && { [ $RC != 11 ] || [ $ISQ = 1 ]; }; then MEMNOTES="
 $N"; fi
     $MEMBIN observe --who user --text "$LINE" >/dev/null 2>&1
