@@ -1,7 +1,5 @@
 # AL-OS
 
-### An operating system that builds its own skills. Give it a purpose and it writes the software to fulfil it.
-
 **AL-OS stands for A Large Language Operating System.** It is an experiment in building AI into an operating system from the ground up, instead of bolting a chatbot on top of one.
 
 The idea: you do not install apps on it. You tell it what it is for, and it builds what it needs. Say you want an AI content filter, or an AI that manages your smart home devices. Whatever the job, AL-OS is meant to write its own skills for it, write its own software, improve its own programming, learn as it goes and adapt itself to the task. It boots from a USB stick, so the target is any hardware you can plug it into, and the only limit is the hardware you bind it to. Bring your own open-weights language model. AL-OS is not tied to any one model.
