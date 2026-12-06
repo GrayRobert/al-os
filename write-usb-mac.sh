@@ -1,5 +1,5 @@
 #!/bin/sh
-# Writes Al OS v0.5 to a USB stick FROM A MAC. ERASES the whole stick.
+# Writes Al OS v0.7 to a USB stick FROM A MAC. ERASES the whole stick.
 # Usage: ./write-usb-mac.sh [--data-only] [--keep-memory | --wipe-memory] /dev/diskN     (N = the stick's number from `diskutil list external`)
 # Al's memory lives on the ALOSDATA partition. It is created once, when the stick has none. If the stick already
 # has it, the script asks: KEEP (default when not run in a terminal) or WIPE. It never wipes it silently.
@@ -38,6 +38,14 @@ if command -v xz >/dev/null 2>&1; then XZ="xz -dc"; XZT="xz -t"
 elif command -v bsdcat >/dev/null 2>&1; then XZ="bsdcat"; XZT="bsdcat"
 else die "no xz found. Install it once with Homebrew: brew install xz (get Homebrew from https://brew.sh)"; fi
 $XZT usb-template.img.xz >/dev/null || die "usb-template.img.xz is damaged. Get a fresh copy."
+# The image must be the one this checkout pins (IMAGE-SHA256). An old cached image is refused BEFORE anything is erased.
+hashof() { if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1" | cut -d' ' -f1; else shasum -a 256 "$1" | cut -d' ' -f1; fi; }
+if [ -z "$ALOS_SKIP_HASH" ]; then
+  EXPECT=$(cut -d' ' -f1 IMAGE-SHA256 2>/dev/null)
+  [ -n "$EXPECT" ] || die "IMAGE-SHA256 is missing. Nothing was erased."
+  [ "$(hashof usb-template.img.xz)" = "$EXPECT" ] \
+    || die "usb-template.img.xz is not the image this folder expects (an older or different one). Run: rm -f usb-template.img.xz && ./prepare.sh   Nothing was erased."
+fi
 B1=brain/brain-00001-of-00002.gguf; B2=brain/brain-00002-of-00002.gguf
 [ "$(sz $B1)" = 3993201376 ] && [ "$(sz $B2)" = 689872288 ] \
   || die "the language core is not fully downloaded. Run ./prepare.sh first. Nothing was erased."
@@ -107,9 +115,9 @@ else
   [ "$MEMACT" = keep ] && echo "No existing memory partition on this stick; a new one will be created."
 fi
 if [ "$MEM" = present ] && [ "$MEMACT" = keep ]; then
-  echo "About to rewrite the OS partition on $DEV ($NAME, $((SIZE/1000000000)) GB) and put Al OS v0.5 on it. Al's memory partition is kept."
+  echo "About to rewrite the OS partition on $DEV ($NAME, $((SIZE/1000000000)) GB) and put Al OS v0.7 on it. Al's memory partition is kept."
 else
-  echo "About to ERASE everything on $DEV ($NAME, $((SIZE/1000000000)) GB) and put Al OS v0.5 on it."
+  echo "About to ERASE everything on $DEV ($NAME, $((SIZE/1000000000)) GB) and put Al OS v0.7 on it."
 fi
 diskutil list "$DEV"
 printf 'Type the device name (%s) to confirm: ' "$DEV"
