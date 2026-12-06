@@ -1,0 +1,11 @@
+#!/bin/sh
+# alos-extract: text on stdin -> up to 8 lines "subject|predicate|object" (the almem extractor contract), by the language core.
+# UNTESTED on the real 7B core (llama-completion is not runnable in the dev box). almem validates every line strictly,
+# so garbage output is dropped, never stored as fact.
+LLAMA=${LLAMA:-${BOOTMEDIA:-/bootmedia}/alos/llama-completion}
+MODEL=${MODEL:-/model/brain-00001-of-00002.gguf}
+P=$(mktemp /tmp/extXXXXXX) || exit 1
+{ printf '<|im_start|>system\nYou extract facts. Output only lines of the form subject|predicate|object, one fact per line, at most 8, no other text. Use "the user" for the speaker. Only facts stated in the text.<|im_end|>\n<|im_start|>user\n'
+  cat; printf '<|im_end|>\n<|im_start|>assistant\n'; } > "$P"
+"$LLAMA" -m "$MODEL" -f "$P" -no-cnv --no-display-prompt -n 120 -c 2048 -t "$(nproc)" --temp 0 -r '<|im_end|>' --no-warmup 2>/dev/null | sed -e 's/<|im_end|>//g' -e 's/\[end of text\]//g' | grep -E '^[^|]+\|[^|]+\|[^|]+$'
+rm -f "$P"
