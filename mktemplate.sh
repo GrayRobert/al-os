@@ -5,7 +5,7 @@
 # (mcopy/mmd), syslinux 6.04, xz. stage/ must hold:
 #   boot/vmlinuz-lts, boot/initramfs-lts.xz, boot/syslinux/{syslinux.cfg,*.c32},
 #   EFI/BOOT/BOOTX64.EFI, loader/loader.conf, loader/entries/*.conf,
-#   alos/llama-completion, alos/version, mbr.bin (the 440-byte syslinux MBR)
+#   alos/{llama-completion,version,almem,lua,llama-embedding,alos-embed,alos-extract,embed.gguf}, mbr.bin (the 440-byte syslinux MBR)
 # Usage: sh mktemplate.sh [serial]   (the "serial" variant is the QEMU test build)
 set -e
 MODE=${1:-screen}
@@ -25,7 +25,10 @@ mcopy $M stage/boot/syslinux/*.c32 ::/boot/syslinux/
 mcopy $M stage/EFI/BOOT/BOOTX64.EFI ::/EFI/BOOT/
 mcopy $M stage/loader/loader.conf ::/loader/
 mcopy $M stage/loader/entries/*.conf ::/loader/entries/
-mcopy $M stage/alos/llama-completion stage/alos/version ::/alos/
+for f in llama-completion version almem lua llama-embedding alos-embed alos-extract embed.gguf; do
+  [ -f "stage/alos/$f" ] || { echo "mktemplate.sh: stage/alos/$f is missing" >&2; exit 1; }
+  mcopy $M "stage/alos/$f" ::/alos/
+done
 if [ "$MODE" = serial ]; then
   cat > .syslinux-test.cfg <<'CFG'
 SERIAL 0 115200
@@ -66,7 +69,7 @@ fi
 syslinux --install --directory boot/syslinux --offset $OFF "$IMG"
 # MBR boot code (partition table at 446+ is preserved: mbr.bin is 440 bytes)
 dd if=stage/mbr.bin of="$IMG" bs=440 count=1 conv=notrunc status=none
-# keep only the part that has data: FAT tables + the files above all sit in the first ~50 MB
+# keep only the part that has data: FAT tables + the files above all sit in the first ~90 MB (with the embedder model)
 truncate -s 134217728 "$IMG"
 xz -9 -T2 -f "$IMG"
 echo "made $IMG.xz ($(wc -c < "$IMG.xz") bytes)"
