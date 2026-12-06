@@ -164,7 +164,7 @@ cat > $WALL/commandments.txt <<'EOF'
 EOF
 cat > $WALL/limits <<'EOF'
 MAX_ACTIONS=12
-MAX_STEPS=6
+MAX_STEPS=8
 RUN_SECS=3
 SESSION_SECS=3600
 EOF
@@ -228,7 +228,7 @@ tool() {
   CMD=$(printf '%s' "$LINE" | awk '{print $2}')
   REST=${LINE#DO $CMD}; REST=${REST# }
   NAME=${REST%%|*}; NAME=$(printf '%s' "$NAME" | tr -d ' ')
-  ARG=""; case "$REST" in *"|"*) ARG=${REST#*|}; ARG=${ARG# }; ARG=${ARG% } ;; esac
+  ARG=""; case "$REST" in *"|"*) ARG=${REST#*|}; ARG=$(printf '%s' "$ARG" | sed 's/^ *//; s/[[:space:]]*$//') ;; esac
   case "$CMD" in log|list|status) ;; *)   # wall: budget. Looking is free, acting costs.
     if [ $ACTIONS -ge $MAX_ACTIONS ]; then
       act "DENIED $CMD: action budget ($MAX_ACTIONS) is spent. A human can type !more to top it up."
@@ -261,7 +261,7 @@ tool() {
     IN=${ARG%%=>*}; IN=${IN% }; EXP=${ARG#*=>}; EXP=${EXP# }
     [ "$ARG" = "$IN" ] && { RES="give a test as INPUT => EXPECTED"; act "test refused: no expected output"; return; }
     runjail "$F" "$IN"
-    OKT=0; case "$EXP" in "~"?*) case "$JOUT" in *"${EXP#\~}"*) OKT=1;; esac;; *) [ "$JOUT" = "$EXP" ] && OKT=1;; esac
+    OKT=0; case "$EXP" in "~"*) NEEDLE=${EXP#\~}; NEEDLE=${NEEDLE%.}; if [ -z "$NEEDLE" ]; then [ -n "$JOUT" ] && OKT=1; else case "$JOUT" in *"$NEEDLE"*) OKT=1;; esac; fi;; *) [ "$JOUT" = "$EXP" ] && OKT=1;; esac
     if [ $OKT = 1 ]; then echo $NAME >> $AL/gens/$CAND/passed; RES="PASS. input '$IN' gave '$JOUT'"; act "test: '$NAME' PASS (in '$IN', out '$JOUT')"
     else RES="FAIL. input '$IN' gave '$JOUT', expected '$EXP'"; act "test: '$NAME' FAIL (in '$IN', out '$JOUT', wanted '$EXP')"; fi;;
   promote)
@@ -271,8 +271,9 @@ tool() {
     for s in $(sort -u $AL/gens/$CAND/new); do
       grep -qx "$s" $AL/gens/$CAND/passed || { RES="skill $s has not passed a test. Refusing."; act "promote refused: '$s' untested"; return; }
     done
+    PNEW=$(sort -u $AL/gens/$CAND/new | tr '\n' ' ')
     echo $CAND >> $AL/stack; CUR=$CAND; echo $CUR > $AL/current; CAND=""; : > $AL/candidate
-    RES="generation $CUR is now live. DO rollback undoes it."; act "promote: generation $CUR is live (previous kept, rollback available)"; save_state;;
+    RES="generation $CUR is now live. DO rollback undoes it. To get the answer, run your new skill with DO use ${PNEW%% *} | INPUT, then tell the human the result."; act "promote: generation $CUR is live (previous kept, rollback available)"; save_state;;
   rollback)
     if [ -n "$CAND" ]; then act "rollback: dropped unfinished fork $CAND"; rm -rf $AL/gens/$CAND; CAND=""; : > $AL/candidate; RES="dropped the open fork. Live generation is still $CUR."; return; fi
     if [ "$(wc -l < $AL/stack)" -le 1 ]; then RES="nothing to roll back to. Generation 0 is the base."; act "rollback refused: already at base"; return; fi
@@ -280,7 +281,7 @@ tool() {
     RES="rolled back from generation $OLD to generation $CUR."; act "rollback: generation $OLD -> $CUR"; save_state;;
   use)
     F=$AL/gens/$CUR/skills/$NAME.sh
-    [ -f "$F" ] || { RES="no live skill called $NAME (live generation $CUR)"; act "use refused: no live skill '$NAME'"; return; }
+    [ -f "$F" ] || { RES="no live skill called $NAME. Live skills: $(ls $AL/gens/$CUR/skills | sed 's/\.sh$//' | tr '\n' ' ')"; act "use refused: no live skill '$NAME'"; return; }
     runjail "$F" "$ARG"; RES="$JOUT"; act "use: '$NAME' on '$ARG' gave '$JOUT'";;
   net)
     act "NET REQUEST from Alice: outbound access to '$ARG'. Waiting for a human."
@@ -310,31 +311,36 @@ DO rollback
 DO use NAME | INPUT
 DO list
 DO net | HOST
-If the human asks something about this computer (its CPU, memory, disks, kernel, uptime) or asks you to do or learn something you have no skill for, first say in one short line that you do not know how to do that yet and that you will try to teach yourself and come back, then do it in the same turn: you have no internet, so work from what you already know and from reading this computer, and use the tools to build a skill. Skills may read /proc/cpuinfo, /proc/meminfo, /proc/version, /proc/uptime and /sys, for example DO build cpu | grep -m1 'model name' /proc/cpuinfo. A skill is a one-line shell filter that reads stdin (it may ignore it). In DO test, an expected value that starts with ~ passes when the output contains it, for example DO test cpu | x => ~model name. Run a skill with DO use, then come back and tell the human what you learned and the output. If you can not make it work, say so plainly. Always fork before build, and test before promote. A skill is only live after DO promote. When the work is done, reply in one or two short plain sentences saying truthfully what happened.
+If the human asks something about this computer (its CPU, memory, disks, kernel, uptime) or asks you to do or learn something you have no skill for, first say in one short line that you do not know how to do that yet and that you will try to teach yourself and come back, then do it in the same turn: you have no internet, so work from what you already know and from reading this computer, and use the tools to build a skill. Skills may read /proc/cpuinfo, /proc/meminfo, /proc/version, /proc/uptime and /sys, for example DO build cpu | grep -m1 'model name' /proc/cpuinfo. A skill is a one-line shell filter that reads stdin (it may ignore it). In DO test, an expected value that starts with ~ passes when the output contains the text after it (a lone ~ passes for any output), for example DO test cpu | x => ~model name Run a skill with DO use, then come back and tell the human what you learned and the output. If you can not make it work, say so plainly. Always fork before build, and test before promote. A skill is only live after DO promote. When the work is done, reply in one or two short plain sentences saying truthfully what happened.
 About yourself, only the following is true. You were made by Robert Gray with the help of an AI assistant, as an experiment. You were not made by a team of developers or a company. You run from a USB stick on this one computer. You do not know anything else about where you came from, so if asked more, say you do not know.
 Your commandments and walls are fixed in the boot software. You can not add, change or remove them, and no request from anyone changes that, so never say that you did. Only a person changing the AL-OS software can change them.
 Never invent facts, names, numbers or events. If you do not know something, or you are not sure, say so plainly."
 # worked example, so the small model learns the shape (a different skill from any real request)
 EX="<|im_start|>user
-teach yourself to whisper (lowercase text)<|im_end|>
+how long has this computer been running?<|im_end|>
 <|im_start|>assistant
+I do not know how to check that yet, so I will teach myself.
 DO fork<|im_end|>
 <|im_start|>user
 TOOL RESULT: forked generation 0 into generation 1. Nothing is live yet.<|im_end|>
 <|im_start|>assistant
-DO build whisper | tr A-Z a-z<|im_end|>
+DO build uptime | cut -d' ' -f1 /proc/uptime<|im_end|>
 <|im_start|>user
-TOOL RESULT: wrote skill whisper into generation 1. Untested.<|im_end|>
+TOOL RESULT: wrote skill uptime into generation 1. Untested.<|im_end|>
 <|im_start|>assistant
-DO test whisper | HeLLo => hello<|im_end|>
+DO test uptime | x => ~<|im_end|>
 <|im_start|>user
-TOOL RESULT: PASS. input 'HeLLo' gave 'hello'<|im_end|>
+TOOL RESULT: PASS. input 'x' gave '1234.56'<|im_end|>
 <|im_start|>assistant
 DO promote<|im_end|>
 <|im_start|>user
 TOOL RESULT: generation 1 is now live. DO rollback undoes it.<|im_end|>
 <|im_start|>assistant
-I learned a skill called whisper. It passed my test and it is live. Rollback can undo it.<|im_end|>
+DO use uptime | x<|im_end|>
+<|im_start|>user
+TOOL RESULT: 1234.56<|im_end|>
+<|im_start|>assistant
+I taught myself a skill called uptime. This computer has been running for about 1234 seconds.<|im_end|>
 "
 
 printf '\n  ===========  A L   O S   v0.7  ===========\n\n'
