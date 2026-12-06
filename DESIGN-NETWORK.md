@@ -65,3 +65,7 @@ with echo off on the real console, the 7B choosing to search, and any of it on r
 ## 7. Revision proposed (design only): policy and firewalls instead of per-request approval
 
 Rob (2026-12-06) does not want to approve every fetch or question. Section 4's human `y` / `a` gate on every request is to be replaced, in a later version, by the Gate and Courier split and the policy in DESIGN-ASK.md section 3: provider and host allowlist, https and certificate checks, outbound scrubber, length limits, quotas, a kill switch (`!net off`), a human-readable ledger (`!log`), untrusted wrapping with taint rules, and no skill promotion without tests. Fetching an unlisted host is allowed only when the human's own message contained it; standing additions are made once with `!allow host`. Query strings and fragments are stripped except for allowlisted search endpoints. v0.8.1 as published still asks for approval on every request; nothing in this section is built. Residual risks are listed in DESIGN-ASK.md section 3.6 and include paraphrase leaks that string matching cannot catch.
+
+
+## Update v0.9
+The y/a approval prompt described in section 4 is replaced by the Gate policy (see DESIGN-ASK.md section 3): allowlist, human-named hosts, https only, no raw IPs, scrubber for private terms/secrets/numbers, quotas, taint rule, kill switch `!net off`, ledger `!log`. Search goes through adapters (DESIGN-SEARCH.md): Tavily keyless, Context.dev keyless, Wikipedia floor.
