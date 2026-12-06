@@ -166,5 +166,12 @@ TOTAL=$(cat stage/boot/vmlinuz-lts stage/boot/initramfs-lts.xz stage/alos/llama-
 echo "== packing image (staged $((TOTAL/1000000)) MB) =="
 sh ./mktemplate.sh screen
 mv usb-template-screen.img.xz usb-template.img.xz
+# the image must really hold every file (v0.7.0 shipped without the memory files and CI did not notice)
+xz -dc usb-template.img.xz > build/check.img
+for f in llama-completion version almem lua llama-embedding alos-embed alos-extract embed.gguf; do
+  MTOOLS_SKIP_CHECK=1 mdir -b -i build/check.img@@1048576 ::/alos | grep -qi "/$f\$" || die "the image has no alos/$f"
+done
+rm -f build/check.img
+echo "image check: all 8 files are in /alos"
 sha256sum usb-template.img.xz | tee usb-template.img.xz.sha256
 echo "build.sh: done -> usb-template.img.xz ($(wc -c < usb-template.img.xz) bytes)"
