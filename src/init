@@ -398,6 +398,47 @@ printf '  What would you like me to do?\n\n'
 
 HIST=""
 FIRSTASK=1
+# ---- v0.7.5: automatic sleep. Quick sleep after a quiet minute or two and every few turns; deep sleep (the language core re-reads
+# new memories) only after a long quiet spell. Runs in the background in its own process group; it never holds up a prompt:
+# typing during a quick sleep waits for it (seconds), typing during a deep sleep cancels it (SQLite rolls the half-done pass back,
+# nothing is lost but the time). Not while the language core is still being copied into RAM. !sleep and !sleep deep stay as manual overrides.
+AUTOSLEEP=${AL_AUTOSLEEP:-1}; IDLE_Q=${AL_IDLE_QUICK:-120}; IDLE_D=${AL_IDLE_DEEP:-900}; SLEEP_EVERY=${AL_SLEEP_EVERY:-8}
+TURNQ=0; TURND=0; GOT=""; EOFSEEN=""
+auto_sleep() {   # $1 = quick | deep ; leaves GOT=1 and LINE set if the human typed something meanwhile
+  GOT=""; [ $MEM = 1 ] && [ "$RAMSTATE" != copying ] || return 0
+  if [ "$1" = deep ]; then ARGS="--budget 240 --llm"; else ARGS=""; fi
+  setsid $MEMBIN sleep $ARGS > /tmp/autosleep.txt 2>&1 &
+  SP=$!
+  while kill -0 $SP 2>/dev/null; do
+    read -t 1 -r LINE; RC=$?
+    if [ $RC = 0 ]; then GOT=1; break; elif [ $RC != 1 ] && [ $RC -gt 128 ]; then continue; else GOT=1; EOFSEEN=1; LINE=""; break; fi
+  done
+  if [ -n "$GOT" ] && [ "$1" = deep ]; then kill -TERM -$SP 2>/dev/null; kill -TERM $SP 2>/dev/null; fi
+  wait $SP 2>/dev/null; SRC=$?
+  if [ "$1" = deep ]; then
+    if [ $SRC = 0 ]; then TURND=0; TURNQ=0
+      N=$(awk '/^sleep/{for(i=1;i<=NF;i++) if($i=="facts"){print $(i-1);exit}}' /tmp/autosleep.txt 2>/dev/null)
+      [ "${N:-0}" -gt 0 ] 2>/dev/null && { printf '\n'; pw '  [%s] (while you were away I read back over what you told me: %s new facts)\n' "$ALNAME" "$N"; printf '> '; }
+    fi
+  elif [ $SRC = 0 ]; then TURNQ=0; fi
+  act_quiet "auto sleep $1 exit $SRC"
+}
+act_quiet() { printf '%s\n' "$*" >> $AL/ledger; }
+get_line() {   # waits for the human; runs quick, then deep sleep during long quiet spells; returns 1 on end of input
+  STAGE=0
+  while :; do
+    if [ $MEM = 1 ] && [ "$AUTOSLEEP" = 1 ]; then case $STAGE in 0) T=$IDLE_Q ;; 1) T=$((IDLE_D - IDLE_Q)) ;; *) T="" ;; esac; else T=""; fi
+    if [ -n "$T" ]; then read -t $T -r LINE; RC=$?; else read -r LINE; RC=$?; fi
+    [ $RC = 0 ] && return 0
+    if [ $RC -gt 128 ]; then
+      if [ $STAGE = 0 ]; then STAGE=1; [ $TURNQ -gt 0 ] && auto_sleep quick
+      else STAGE=2; [ $TURND -gt 0 ] && auto_sleep deep; fi
+      if [ -n "$GOT" ]; then GOT=""; [ -n "$EOFSEEN" ] && return 1; return 0; fi
+      continue
+    fi
+    return 1
+  done
+}
 ask_model() {
   ram_wait
   if [ $FIRSTASK = 1 ]; then FROMW="the stick"; [ $RAMSTATE = ram ] && FROMW=memory; pw '  [%s] Loading my %s from %s. The first answer can take a minute or two.\n' "$ALNAME" "$CORE" "$FROMW"; FIRSTASK=0
@@ -417,7 +458,8 @@ ask_model() {
 
 while true; do
   printf '> '
-  read -r LINE || break
+  if [ $MEM = 1 ] && [ "$AUTOSLEEP" = 1 ] && [ $TURNQ -ge $SLEEP_EVERY ]; then auto_sleep quick; fi
+  if [ -n "$GOT" ]; then GOT=""; [ -n "$EOFSEEN" ] && break; else get_line || break; fi
   [ -z "$LINE" ] && continue
   case "$LINE" in      # the human's controls are read here, before Al ever sees anything
     '!kill'|poweroff|shutdown|exit|quit)
@@ -437,8 +479,8 @@ When your human was asked what they would prefer to call you and how to think of
     '!log') cat $AL/ledger | sed 's/^/  /'; continue ;;
     '!memory') if [ $MEM = 1 ]; then $MEMBIN stats | sed 's/^/  /'; else echo "  [warden] memory is off (no ALOSDATA, or the memory file failed its check)"; fi; continue ;;
     '!memory dump') if [ $MEM = 1 ]; then $MEMBIN dump | head -80 | sed 's/^/  /'; else echo "  [warden] memory is off"; fi; continue ;;
-    '!sleep') if [ $MEM = 1 ]; then echo "  [warden] consolidating memory (quick pass)..."; $MEMBIN sleep | sed 's/^/  /'; else echo "  [warden] memory is off"; fi; continue ;;
-    '!sleep deep') if [ $MEM = 1 ]; then echo "  [warden] deep consolidation, my $CORE reads new memories. This can take many minutes."; $MEMBIN sleep --budget 600 --llm | sed 's/^/  /'; else echo "  [warden] memory is off"; fi; continue ;;
+    '!sleep') if [ $MEM = 1 ]; then echo "  [warden] consolidating memory (quick pass)..."; $MEMBIN sleep | sed 's/^/  /'; TURNQ=0; else echo "  [warden] memory is off"; fi; continue ;;
+    '!sleep deep') if [ $MEM = 1 ]; then echo "  [warden] deep consolidation, my $CORE reads new memories. This can take many minutes."; $MEMBIN sleep --budget 600 --llm | sed 's/^/  /'; TURNQ=0; TURND=0; else echo "  [warden] memory is off"; fi; continue ;;
     '!right') [ $MEM = 1 ] && $MEMBIN feedback good | sed 's/^/  /'; continue ;;
     '!wrong') [ $MEM = 1 ] && $MEMBIN feedback bad | sed 's/^/  /'; continue ;;
   esac
@@ -451,6 +493,7 @@ When your human was asked what they would prefer to call you and how to think of
     if [ -n "$N" ] && { [ $RC != 11 ] || [ $ISQ = 1 ]; }; then MEMNOTES="
 $N"; fi
     $MEMBIN observe --who user --text "$LINE" >/dev/null 2>&1
+    TURNQ=$((TURNQ+1)); TURND=$((TURND+1))
   fi
   [ ${#HIST} -gt 1200 ] && HIST=""
   HIST="$HIST<|im_start|>user
