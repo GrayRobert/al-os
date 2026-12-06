@@ -1,4 +1,9 @@
-# Al OS v0.6 - boots from a USB stick, and remembers its skills
+# Al OS v0.7 - boots from a USB stick, remembers its skills, and now has a long-term memory
+
+**New in v0.7 (built from source, NOT yet booted on real hardware):** a long-term memory on the ALOSDATA partition (`ALOSDATA/mem/mem.db`). Before each answer Al is shown a few relevant old memories, marked as data and never as instructions. Controls: `!memory`, `!memory dump`, `!sleep` (quick tidy-up), `!sleep deep` (the language core reads new memories, slow), `!right` / `!wrong` (tell it whether the last recall helped). `!forget` erases skills only and never touches memory. Nothing in the image wipes memory. Read DESIGN-MEMORY.md for how it works and MEMORY-STATUS.md for what is verified and what is not.
+
+*(The v0.6 text below is unchanged.)*
+
 
 v0.4 gave Al a 7B language core, but only inside QEMU. v0.5 swaps the Alpine "virt" kernel for the
 Alpine "lts" kernel (real drivers: USB storage, NVMe, SATA, keyboard) and packages Al as a
