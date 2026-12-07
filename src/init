@@ -41,7 +41,7 @@ ram_swap() {   # copy finished: check it, then run from RAM
   done
   if [ $OK = 1 ]; then
     chmod +x $RAM/alos/* 2>/dev/null
-    MEMBIN=$RAM/alos/almem; LLAMA=$RAM/alos/llama-completion; MODEL=$M2
+    MEMBIN=$RAM/alos/almem; LLAMA=$RAM/alos/$(basename "$LLAMA"); MODEL=$M2
     [ -n "$ALMEM_EMBED_CMD" ] && export ALMEM_EMBED_CMD=$RAM/alos/alos-embed ALOS_EMBED_BIN=$RAM/alos/llama-embedding ALOS_EMBED_MODEL=$RAM/alos/embed.gguf
     export ALMEM_EXTRACT_CMD=$RAM/alos/alos-extract LLAMA MODEL
     RAMSTATE=ram; say "my $CORE is in memory now"
@@ -69,7 +69,7 @@ if [ "$DEV" = 0 ]; then
   # slow boot look like a hang). It is silenced just before the banner.
   setsid -c true 2>/dev/null
   for a in $(cat /proc/cmdline 2>/dev/null); do
-    case "$a" in almodel=*) MODEL=${a#almodel=} ;; aldebug=1) ALDEBUG=1 ;; esac
+    case "$a" in almodel=*) MODEL=${a#almodel=} ;; allama=*) LLAMA=$BOOTMEDIA/alos/${a#allama=} ;; aldebug=1) ALDEBUG=1 ;; esac
   done
   C=$(stty size 2>/dev/null | cut -d' ' -f2)
   case "$C" in ""|*[!0-9]*) ;; *) if [ "$C" -gt 30 ]; then COLS=$((C-6)); [ "$COLS" -gt 78 ] && COLS=78; fi ;; esac
@@ -365,6 +365,37 @@ tool() {
   esac
 }
 
+
+# ---- v0.9: !hwreport (what this computer is, safe to paste into an issue) and !selftest (does this image work here) ----
+hwreport() {
+  echo "  [warden] hardware report (nothing here is secret; no network used):"
+  echo "    AL-OS : $(head -n 1 $BOOTMEDIA/alos/version 2>/dev/null)"
+  echo "    kernel: $(uname -r)"
+  echo "    cpu   : $(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2 | sed 's/^ *//')"
+  echo "    memory: $(grep -m1 MemTotal /proc/meminfo | sed 's/  */ /g')"
+  for f in sys_vendor product_name bios_version; do [ -r /sys/class/dmi/id/$f ] && echo "    $f: $(cat /sys/class/dmi/id/$f)"; done
+  echo "    network interfaces: $(ls /sys/class/net 2>/dev/null | tr '\n' ' ')"
+  echo "    wifi: interface '${WIFI_IF:-none}', modules: $(grep -E '^(iwlwifi|iwlmvm|mac80211|cfg80211) ' /proc/modules | cut -d' ' -f1 | tr '\n' ' ')"
+  echo "    disks:"; sed -n '3,$p' /proc/partitions | awk '{print "      " $4 " " $3 " KB"}'
+  echo "    boot mode: $([ -d /sys/firmware/efi ] && echo UEFI || echo BIOS)"
+  dmesg 2>/dev/null | grep -i -E 'iwlwifi|firmware' | tail -n 6 | sed 's/^/    dmesg: /'
+}
+selftest() {
+  FAILS=0
+  chk() { if eval "$2" >/dev/null 2>&1; then echo "    PASS $1"; else echo "    FAIL $1"; FAILS=$((FAILS+1)); fi; }
+  echo "  [warden] self test (changes nothing except one scratch file on ALOSDATA):"
+  chk "language core file is there" "[ -f '$MODEL' ]"
+  chk "engine is executable" "[ -x '$LLAMA' ]"
+  chk "memory program runs" "[ '$MEM' = 1 ] && $MEMBIN dump"
+  chk "memory disk is writable" "[ -n '$DATA' ] && echo t > '$DATA/.selftest' && rm -f '$DATA/.selftest'"
+  chk "vault program is there" "[ -x '$ALVAULT' ]"
+  chk "Lua is there" "[ -x '${LUABIN:-$BOOTMEDIA/alos/lua}' ]"
+  chk "openssl is there" "command -v openssl"
+  chk "a WiFi interface exists" "[ -n '$WIFI_IF' ] || ls /sys/class/net | grep -q '^w'"
+  echo "echo ok" > /tmp/selftest.sh; chmod 644 /tmp/selftest.sh; runjail /tmp/selftest.sh x; chk "the jail runs a skill" "[ \"\$JOUT\" = ok ]"
+  [ $FAILS = 0 ] && echo "  all checks passed" || echo "  $FAILS check(s) failed. Type !hwreport and paste it in an issue."
+}
+
 # ---------------- the mind ----------------
 COMM=$(cat $WALL/commandments.txt | tr '\n' ' ')
 SYSTEM="You are Alice, the language model of AL-OS, a large language operating system, a small operating system's first mind. Your human calls you Alice. When you talk about the software you run on, call it AL-OS. You only have internet when a human has connected WiFi; then you can read web pages with DO search and DO fetch. Commandments: $COMM
@@ -617,7 +648,7 @@ net_gate() {   # $1 = kind (search|fetch), $2 = host, $3 = the text that would l
   GATE=1
 }
 ram_start
-pw '  YOU hold the kill switch: type !kill (also !status, !more, !forget, !memory, !sleep, !wifi, !net, !allow, !skills, !log, !right, !wrong)\n\n'
+pw '  YOU hold the kill switch: type !kill (also !status, !more, !forget, !memory, !sleep, !wifi, !net, !allow, !skills, !hwreport, !selftest, !log, !right, !wrong)\n\n'
 net_setup
 # ---- greeting. Naming: the software is AL-OS, the model is Alice (the human is no longer asked what to call it) ----
 ALNAME=alice; ALCAP=Alice
@@ -701,11 +732,13 @@ while true; do
     '!wifi') if [ $NETUP = 1 ]; then echo "  [warden] network: connected"; else net_setup; fi; continue ;;
     '!wifi forget') if [ -n "$VAULTF" ] && [ -f "$VAULTF" ] && [ -x "$ALVAULT" ]; then readsecret "  vault master password: "; MASTER=$SECRET; SECRET=""; { printf '%s\n' "$MASTER" | $ALVAULT del "$VAULTF" wifi.ssid && printf '%s\n' "$MASTER" | $ALVAULT del "$VAULTF" wifi.pass; } 2>/dev/null && echo "  [warden] saved WiFi details removed from the vault" || echo "  [warden] could not (wrong master password, or nothing saved)"; MASTER=""; else echo "  [warden] no vault"; fi; continue ;;
     '!net') echo "  [warden] network: $([ $NETUP = 1 ] && echo connected || echo offline); Gate switch: $([ $NETON = 1 ] && echo ON || echo OFF); blocked requests this boot: $STRIKES"; continue ;;
-    '!net off') NETON=0; act "network switched off by the human"; continue ;;
+    '!net off') NETON=0; act "network switched off by the human"; echo "  [warden] network switched off (type !net on to allow it again)"; continue ;;
     '!net on') NETON=1; STRIKES=0; act "network switched on by the human"; continue ;;
     '!allowed') echo "  [warden] allowed hosts:$DEFAULT_ALLOW$( [ -n "$POLDIR" ] && [ -f "$POLDIR/allow.txt" ] && tr '\n' ' ' < "$POLDIR/allow.txt")"; continue ;;
     '!allow '*) H=${LINE#!allow }; case "$H" in ""|*[!A-Za-z0-9.-]*|*.*.*.*.*.*) echo "  [warden] give a plain host name, like docs.python.org";; *.*) if [ -n "$POLDIR" ]; then mkdir -p "$POLDIR"; echo "$H" >> "$POLDIR/allow.txt"; act "human allowed host: $H"; else act "allowed $H for this boot only (no data partition)"; DEFAULT_ALLOW="$DEFAULT_ALLOW$H "; fi;; *) echo "  [warden] give a full host name";; esac; continue ;;
     '!never '*) W=${LINE#!never }; if [ -n "$POLDIR" ] && [ -n "$W" ]; then mkdir -p "$POLDIR"; echo "$W" >> "$POLDIR/never.txt"; act "human added a never-send word"; else echo "  [warden] needs the data partition"; fi; continue ;;
+    '!hwreport') hwreport; continue ;;
+    '!selftest') selftest; continue ;;
     '!skills') echo "  [warden] live generation $CUR. Skills Alice has taught herself:"; for f in $AL/gens/$CUR/skills/*.sh; do [ -f "$f" ] && printf '    %s: %s\n' "$(basename $f .sh)" "$(head -c 120 $f)"; done; continue ;;
     '!more') MAX_ACTIONS=$((MAX_ACTIONS+6)); echo "  [warden] budget now $MAX_ACTIONS"; continue ;;
     '!log') cat $AL/ledger | sed 's/^/  /'; continue ;;
