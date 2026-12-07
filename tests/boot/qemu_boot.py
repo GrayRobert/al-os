@@ -81,6 +81,8 @@ def main():
         if a.cmd: cmd = ['sh', '-c', a.cmd]
         else:
             a.image_copy = os.path.join(tmp, 'boot.img'); shutil.copy(a.image, a.image_copy)
+            # the published image keeps only its first 128 MB, but its partition table says 5 GiB. Linux and syslinux cope; UEFI firmware (EDK2) rejects a partition that runs past the end of the disk. Restore the full size (sparse) like a real stick has.
+            subprocess.run(['truncate', '-s', str(1048576 + 10485760 * 512), a.image_copy], check=True)
             data = os.path.join(tmp, 'data.img'); subprocess.run(['truncate', '-s', '64M', data], check=True)
             if a.scenario != 'no-data-disk':
                 subprocess.run(['mkfs.vfat', '-F', '32', '-n', 'ALOSDATA', data], check=True)
