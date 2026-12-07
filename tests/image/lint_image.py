@@ -31,7 +31,8 @@ def main():
         for line in sh('7z', 'l', '-slt', raw).split('\n\n'):
             m = re.search(r'^Path = (.+)$', line, re.M)
             if m and 'Attributes = A' in line or (m and 'Folder = -' in line): files[m.group(1)] = 1
-        need = 'llama-completion version almem lua llama-embedding alos-embed alos-extract embed.gguf alvault'.split()
+        lf = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'ALOS_FILES')
+        need = open(lf).read().split() if os.path.exists(lf) else 'llama-completion version almem lua llama-embedding alos-embed alos-extract embed.gguf alvault'.split()
         for f in need: check('alos/' + f in files, 'boot partition has alos/' + f)
         for f in ['boot/vmlinuz-lts', 'boot/initramfs-lts.xz']: check(f in files, 'boot partition has ' + f)
         check(any(f.startswith('loader/entries/') for f in files) or 'boot/syslinux/syslinux.cfg' in files, 'a bootloader config is present (BIOS or UEFI)')
