@@ -164,7 +164,7 @@ UI menu.c32
 PROMPT 0
 TIMEOUT 100
 DEFAULT alos
-MENU TITLE --- AL-OS v0.8 ---
+MENU TITLE --- AL-OS v0.9 ---
 LABEL alos
   MENU LABEL AL-OS (screen)
   LINUX /boot/vmlinuz-lts
@@ -188,7 +188,7 @@ install -m 755 src/mem/alos-embed src/mem/alos-extract stage/alos/
 install -m 755 build/vault/alvault stage/alos/alvault
 install -m 644 build/mem/embed.gguf stage/alos/embed.gguf
 # the version file names the release tag when CI builds one (v0.7.N), else plain v0.7
-case "${GITHUB_REF_NAME:-}" in v0.[0-9].[0-9]*) ALVER=$GITHUB_REF_NAME ;; *) ALVER=v0.8 ;; esac
+case "${GITHUB_REF_NAME:-}" in v0.[0-9].[0-9]*) ALVER=$GITHUB_REF_NAME ;; *) ALVER=v0.9 ;; esac
 printf 'AL-OS %s\nkernel %s\nllama.cpp b13001\nsqlite 3.54.1\nlua 5.4.9\nembedder bge-small-en-v1.5 Q8_0\n' "$ALVER" "$KVER" > stage/alos/version
 
 TOTAL=$(cat stage/boot/vmlinuz-lts stage/boot/initramfs-lts.xz stage/alos/llama-completion stage/alos/almem stage/alos/lua stage/alos/llama-embedding stage/alos/embed.gguf stage/alos/alvault stage/EFI/BOOT/BOOTX64.EFI stage/boot/syslinux/* | wc -c)
@@ -196,12 +196,15 @@ TOTAL=$(cat stage/boot/vmlinuz-lts stage/boot/initramfs-lts.xz stage/alos/llama-
 echo "== packing image (staged $((TOTAL/1000000)) MB) =="
 sh ./mktemplate.sh screen
 mv usb-template-screen.img.xz usb-template.img.xz
+# QEMU test build (serial console, scripted stand-in model); used by CI only, never published
+sh ./mktemplate.sh serial
+
 # the image must really hold every file (v0.7.0 shipped without the memory files and CI did not notice)
 xz -dc usb-template.img.xz > build/check.img
-for f in llama-completion version almem lua llama-embedding alos-embed alos-extract embed.gguf alvault; do
+for f in $(cat ALOS_FILES); do
   MTOOLS_SKIP_CHECK=1 mdir -b -i build/check.img@@1048576 ::/alos | grep -qi "/$f\$" || die "the image has no alos/$f"
 done
 rm -f build/check.img
-echo "image check: all 9 files are in /alos"
+echo "image check: all $(wc -w < ALOS_FILES) files are in /alos"
 sha256sum usb-template.img.xz | tee usb-template.img.xz.sha256
 echo "build.sh: done -> usb-template.img.xz ($(wc -c < usb-template.img.xz) bytes)"
