@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Boot-test harness for AL-OS (PROTOTYPE: the expect engine is tested; the QEMU command lines are NOT yet run anywhere).
+"""Boot-test harness for AL-OS (the expect engine is tested with a fake console; the QEMU command lines run first in CI).
 Boots the QEMU test build (sh mktemplate.sh serial) with serial console on stdio, then plays a scenario:
 a list of ("expect", regex, seconds) and ("send", text) steps. Fails with the last 40 console lines when an expect times out.
   qemu_boot.py --image usb-template-serial.img --firmware bios|uefi --boot usb|sata|nvme --nic e1000|virtio-net-pci|rtl8139 SCENARIO
@@ -9,7 +9,11 @@ import sys, os, re, time, select, subprocess, argparse, tempfile, shutil
 def qemu_cmd(a, data_img):
     q = ['qemu-system-x86_64', '-m', a.mem, '-smp', '2', '-nographic', '-no-reboot', '-serial', 'mon:stdio']
     if os.path.exists('/dev/kvm') and not a.no_kvm: q += ['-enable-kvm', '-cpu', 'host']
-    if a.firmware == 'uefi': q += ['-drive', 'if=pflash,format=raw,readonly=on,file=' + a.ovmf]
+    else: q += ['-cpu', 'max']   # TCG: llama.cpp and the embedder are built for AVX2
+    if a.firmware == 'uefi':
+        fw = a.ovmf if a.ovmf and os.path.exists(a.ovmf) else next((f for f in ('/usr/share/ovmf/OVMF.fd', '/usr/share/OVMF/OVMF_CODE_4M.fd', '/usr/share/OVMF/OVMF_CODE.fd') if os.path.exists(f)), None)
+        if not fw: sys.exit('no OVMF firmware found (apt install ovmf)')
+        q += ['-bios', fw]
     boot, data = a.image_copy, data_img
     if a.boot == 'usb':
         q += ['-device', 'qemu-xhci,id=x', '-drive', 'if=none,id=b,format=raw,file=' + boot, '-device', 'usb-storage,bus=x.0,drive=b,bootindex=1',
@@ -54,13 +58,22 @@ SCENARIOS = {
     # boot reaches greeting; data partition mounted; memory on
     'greeting': [('expect', r'memory partition ALOSDATA mounted', 300), ('expect', GREETING, 300)],
     'no-data-disk': [('expect', r'no ALOSDATA partition; running without memory', 300), ('expect', GREETING, 300)],
+    # the acceptance flow with the scripted stand-in model: she works out how to check, builds a skill, tests, promotes, uses it, answers
+    'acceptance': [('expect', GREETING, 300), ('send', 'Tell me about your hardware\n'),
+                   ('expect', r'build:\s+skill\s+.hw.', 120), ('expect', r'test:\s+.hw.\s+PASS', 60), ('expect', r'promote:\s+generation\s+1\s+is\s+live', 60),
+                   ('expect', r'taught\s+myself\s+a\s+skill\s+called\s+hw', 60),
+                   ('send', '!skills\n'), ('expect', r'hw:\s+cat\s+/proc/cpuinfo', 30),
+                   ('send', '!log\n'), ('expect', r'promote:\s+generation\s+1\s+is\s+live', 30),
+                   ('send', '!hwreport\n'), ('expect', r'cpu\s+:\s+\S+', 30), ('expect', r'boot mode: (UEFI|BIOS)', 30),
+                   ('send', '!selftest\n'), ('expect', r'PASS language core file', 30), ('expect', r'PASS memory disk is writable', 30), ('expect', r'PASS the jail runs a skill', 30),
+                   ('send', '!net off\n'), ('expect', r'network\s+switched\s+off', 30)],
     # vault round trip is covered inside the guest by the init's own functions once a net stub exists (see DESIGN-HARDWARE.md 6.4)
 }
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--image'); ap.add_argument('--firmware', default='bios'); ap.add_argument('--boot', default='usb')
-    ap.add_argument('--nic', default='e1000'); ap.add_argument('--mem', default='3072'); ap.add_argument('--ovmf', default='/usr/share/OVMF/OVMF_CODE.fd')
+    ap.add_argument('--nic', default='e1000'); ap.add_argument('--mem', default='3072'); ap.add_argument('--ovmf', default='')
     ap.add_argument('--no-kvm', action='store_true'); ap.add_argument('--cmd'); ap.add_argument('scenario')
     a = ap.parse_args()
     tmp = tempfile.mkdtemp()
