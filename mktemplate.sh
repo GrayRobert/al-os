@@ -38,7 +38,7 @@ if [ "$MODE" = serial ]; then
   mcopy -o $M .syslinux-test.cfg ::/boot/syslinux/syslinux.cfg
   printf 'title AL-OS (QEMU test)\nlinux /boot/vmlinuz-lts\ninitrd /boot/initramfs-lts.xz\noptions %s\n' "$TA" > .alos-test.conf
   mcopy -o $M .alos-test.conf ::/loader/entries/alos-test.conf
-  printf 'timeout 3\ndefault alos-test\n' > .loader-test.conf
+  printf 'timeout 3\ndefault alos-test.conf\n' > .loader-test.conf
   mcopy -o $M .loader-test.conf ::/loader/loader.conf
 fi
 
