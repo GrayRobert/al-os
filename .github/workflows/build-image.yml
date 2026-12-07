@@ -21,10 +21,16 @@ jobs:
         run: ./build.sh
       - name: Lint the image (a failed lint stops the release from being published)
         run: |
-          sudo apt-get install -y p7zip-full
+          sudo apt-get update && sudo apt-get install -y p7zip-full
           V="${GITHUB_REF_NAME:-v0.9}"
           case "$V" in v0.[0-9].[0-9]*) ;; *) V=v0.9 ;; esac
-          python3 tests/image/lint_image.py usb-template.img.xz --version "$V"
+          7z | head -n 2 || true
+          if python3 tests/image/lint_image.py usb-template.img.xz --version "$V" > lint.out 2>&1; then cat lint.out; else
+            cat lint.out
+            # annotations are readable through the API without a login; the raw log is not
+            echo "::error title=lint failed::$(grep -v '^PASS' lint.out | tr '\n' ' ' | cut -c1-1500)"
+            exit 1
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: usb-template
