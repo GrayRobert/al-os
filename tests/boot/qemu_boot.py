@@ -60,13 +60,13 @@ SCENARIOS = {
     'no-data-disk': [('expect', r'no ALOSDATA partition; running without memory', 300), ('expect', GREETING, 300)],
     # the acceptance flow with the scripted stand-in model: she works out how to check, builds a skill, tests, promotes, uses it, answers
     'acceptance': [('expect', GREETING, 300), ('send', 'Tell me about your hardware\n'),
-                   ('expect', r'build:\s+skill\s+.hw.', 120), ('expect', r'test:\s+.hw.\s+PASS', 60), ('expect', r'promote:\s+generation\s+1\s+is\s+live', 60),
+                   ('expect', r'I\s+wrote\s+a\s+skill\s+called\s+.hw.', 120), ('expect', r'I\s+tested\s+.hw.\s+and\s+it\s+passed', 60), ('expect', r'I\s+made\s+generation\s+1\s+live', 60),
                    ('expect', r'taught\s+myself\s+a\s+skill\s+called\s+hw', 60),
                    ('send', '!skills\n'), ('expect', r'hw:\s+cat\s+/proc/cpuinfo', 30),
-                   ('send', '!log\n'), ('expect', r'promote:\s+generation\s+1\s+is\s+live', 30),
+                   ('send', '!log\n'), ('expect', r'I\s+made\s+generation\s+1\s+live', 30),
                    ('send', '!hwreport\n'), ('expect', r'cpu\s+:\s+\S+', 30), ('expect', r'boot mode: (UEFI|BIOS)', 30),
                    ('send', '!selftest\n'), ('expect', r'PASS language core file', 30), ('expect', r'PASS memory disk is writable', 30), ('expect', r'PASS my safe workspace runs a skill', 30),
-                   ('send', '!net off\n'), ('expect', r'network\s+switched\s+off', 30)],
+                   ('send', '!net off\n'), ('expect', r'I\s+switched\s+my\s+network\s+off', 30)],
     # vault round trip is covered inside the guest by the init's own functions once a net stub exists (see DESIGN-HARDWARE.md 6.4)
 }
 
