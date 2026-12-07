@@ -15,12 +15,12 @@ This is early. The vision above is the direction. Here is what exists, and what 
 **Built and working off-hardware (the real-hardware status is in the next list):**
 - Boots from a USB stick (BIOS and UEFI, checked in QEMU), mounts it, and loads a local 7B language core (Qwen2.5-Coder-7B-Instruct, 4-bit, run by llama.cpp). No cloud, no network.
 - A tiny init script is the whole OS "genome". It enforces five primary directives and hard walls (12 actions, 3 seconds per test, a 4 MB workspace, skills run as an unprivileged user, a session timer, no network) and gives you a kill switch and a ledger of what it did.
-- Alice can write small skills, test them inside those walls, and have a warden promote them, with rollback. Skills survive reboots on a second partition (ALOSDATA).
+- Alice can write small skills, test them inside those walls, and have a conscience promote them, with rollback. Skills survive reboots on a second partition (ALOSDATA).
 - v0.7: a long-term memory (a small C program on SQLite plus a local embedder) so Alice can recall earlier conversations and facts. See [DESIGN-MEMORY.md](DESIGN-MEMORY.md).
 
 **Verified vs untested:**
 - The test bed is one x86-64 Chromebox. Verified on real hardware: the v0.5 image booted on the Chromebox and Alice answered (slowly, and it made things up, which led to the v0.6 fixes). v0.7.1 failed to mount the stick, which v0.7.2 fixed. v0.7.3 then booted on the Chromebox with memory on and recall working, though answers were slow (20 to 40 seconds each on the CPU). That test found the issues fixed in v0.7.4, the current image, which has not been tested on hardware yet.
-- Verified off-hardware: the boot paths in QEMU, the warden logic with a real model, the stick-writing scripts' logic, and the memory engine (35 tests pass on a dev box). Details in [MEMORY-STATUS.md](MEMORY-STATUS.md) and [TESTING.md](TESTING.md).
+- Verified off-hardware: the boot paths in QEMU, her conscience logic with a real model, the stick-writing scripts' logic, and the memory engine (35 tests pass on a dev box). Details in [MEMORY-STATUS.md](MEMORY-STATUS.md) and [TESTING.md](TESTING.md).
 - Untested: v0.7.x on the Chromebox, memory extraction with the real 7B model, the Mac write script on a real Mac.
 
 **Not built yet (direction, not current capability):**
@@ -93,7 +93,7 @@ still a 4 MB RAM disk, wiped every boot. What survives is on a second partition 
 The stick has a second FAT32 partition labelled ALOSDATA, in the space after the 5 GiB OS
 partition (up to 32 GiB, at least 512 MB free needed). write-usb.sh / write-usb-mac.sh create it.
 It is mounted read-write at boot, readable only by root, so Alice's sandboxed skills cannot touch it.
-Only the warden writes to it, and only these things:
+Only her conscience writes to it, and only these things:
 - every skill generation Alice has built, which one is live, and the rollback stack
 - the ledger (the record of what Alice actually did)
 Saves happen on every promote, every rollback and on !kill, written to a temp copy and swapped in,
