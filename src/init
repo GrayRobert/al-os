@@ -198,7 +198,7 @@ CUR=0; CAND=""
 save_state() {
   [ -n "$DATA" ] && [ -z "$NOSAVE" ] || return 0
   rm -rf $DATA/al.new; mkdir -p $DATA/al.new || return 0
-  cp -R $AL/gens $AL/current $AL/nextgen $AL/stack $AL/ledger $DATA/al.new/ 2>/dev/null || { rm -rf $DATA/al.new; act "I could not save my skills: the data partition may be full or read-only."; return 0; }
+  cp -R $AL/gens $AL/current $AL/nextgen $AL/stack $AL/ledger $DATA/al.new/ 2>/dev/null || { rm -rf $DATA/al.new; actp "I could not save my skills: the data partition may be full or read-only."; return 0; }
   [ -n "$CAND" ] && rm -rf $DATA/al.new/gens/$CAND
   sync; rm -rf $DATA/al.old; [ -d $DATA/al ] && mv $DATA/al $DATA/al.old; mv $DATA/al.new $DATA/al
   rm -rf $DATA/al.old; sync
@@ -216,7 +216,9 @@ if [ -n "$DATA" ] && [ -f $DATA/al/current ]; then
 fi
 
 # ---------------- ledger: what really happened, written by her conscience ----------------
-act() { AM=$(printf '%s' "$*" | tr '\n\t' '  '); printf '%s\n' "$AM" >> $AL/ledger; pw '  [alice*] %s\n' "$AM"; }
+VERBOSE=${AL_VERBOSE:-0}; [ "$ALDEBUG" = 1 ] && VERBOSE=1   # narration of every step is off by default; the ledger (!log) always has it
+act() { AM=$(printf '%s' "$*" | tr '\n\t' '  '); printf '%s\n' "$AM" >> $AL/ledger; [ "$VERBOSE" = 1 ] && pw '  [alice*] %s\n' "$AM"; return 0; }
+actp() { AM=$(printf '%s' "$*" | tr '\n\t' '  '); printf '%s\n' "$AM" >> $AL/ledger; pw '  [alice*] %s\n' "$AM"; return 0; }   # things the human must always see
 
 runsafe() {   # $1 = skill file, $2 = input. Output in JOUT. Runs as an unprivileged user, time and size limited.
   [ "$DEV" = 0 ] && chmod -R u+rwX,go+rX $AL/gens 2>/dev/null   # files restored from the FAT data partition are root-only; the skill user must be able to read skills
@@ -331,7 +333,7 @@ tool() {
     done
     PNEW=$(sort -u $AL/gens/$CAND/new | tr '\n' ' ')
     echo $CAND >> $AL/stack; CUR=$CAND; echo $CUR > $AL/current; CAND=""; : > $AL/candidate
-    RES="generation $CUR is now live. DO rollback undoes it. To get the answer, run your new skill with DO use ${PNEW%% *} | INPUT, then tell the human the result."; act "I made generation $CUR live. I kept the previous one, so I can undo it."; save_state;;
+    RES="generation $CUR is now live. DO rollback undoes it. To get the answer, run your new skill with DO use ${PNEW%% *} | INPUT. Then reply in one or two plain sentences: start with 'I now have a new skill for' and say what it does, then give the human the real facts from the skill's output."; act "I made generation $CUR live. I kept the previous one, so I can undo it."; save_state;;
   rollback)
     if [ -n "$CAND" ]; then act "I dropped my unfinished safe copy (generation $CAND)."; rm -rf $AL/gens/$CAND; CAND=""; : > $AL/candidate; RES="dropped the open fork. Live generation is still $CUR."; return; fi
     if [ "$(wc -l < $AL/stack)" -le 1 ]; then RES="nothing to roll back to. Generation 0 is the base."; act "I cannot go back any further: generation 0 is my base."; return; fi
@@ -462,7 +464,7 @@ pw '  genome: 1 init script (my conscience: the rules I cannot change), 1 kernel
 pw '  core  : %s, Qwen2.5-Coder-7B-Instruct (4-bit) via llama.cpp, running right here\n' "$CORE"
 pw '  boot  : from this USB stick on real hardware, %s read from the stick\n' "$CORE"
 
-pw '  new   : Alice can fork, build, test, promote and roll back its own skills\n'
+pw '  new   : when I cannot do something, I will ask if I may learn it, and then teach myself a new skill\n'
 if [ -n "$DATA" ]; then pw '  memory: ON. Promoted skills are saved on the ALOSDATA partition (generation %s live)\n\n' "$CUR"; else printf '  memory: OFF. No ALOSDATA partition on this stick, skills are forgotten at poweroff\n\n'; fi
 printf '  PRIMARY DIRECTIVES (wall hash %s)\n\n' "$WALLSUM"
 sed 's/^/   /' $WALL/commandments.txt
@@ -630,7 +632,7 @@ NETON=1; STRIKES=0; TAINT=0; HUMANSAID=""; QB=""; QH=0; QD=0; QHS=0; QDS=0
 DEFAULT_ALLOW=" en.wikipedia.org api.tavily.com api.context.dev docs.python.org developer.mozilla.org www.kernel.org man7.org www.lua.org sqlite.org raw.githubusercontent.com "
 POLDIR=""; [ -n "$DATA" ] && POLDIR=$DATA/policy
 LIM_SEARCH_H=${AL_LIM_SEARCH_H:-60}; LIM_SEARCH_D=${AL_LIM_SEARCH_D:-300}; LIM_FETCH_H=${AL_LIM_FETCH_H:-60}; LIM_FETCH_D=${AL_LIM_FETCH_D:-300}
-trip() { NETON=0; act "My own rules (the Gate) switched my network OFF: $1. A human can read !log and type !net on."; }
+trip() { NETON=0; actp "My own rules (the Gate) switched my network OFF: $1. A human can read !log and type !net on."; }
 host_allowed() {   # $1 = host. In the default list, or one the human added with !allow
   case "$DEFAULT_ALLOW" in *" $1 "*) return 0;; esac
   [ -n "$POLDIR" ] && [ -f "$POLDIR/allow.txt" ] && grep -qx "$1" "$POLDIR/allow.txt" 2>/dev/null && return 0
@@ -685,7 +687,7 @@ net_gate() {   # $1 = kind (search|fetch), $2 = host, $3 = the text that would l
   GATE=1
 }
 ram_start
-pw '  YOU hold the kill switch: type !kill (also !status, !more, !forget, !memory, !sleep, !wifi, !net, !allow, !skills, !hwreport, !selftest, !log, !right, !wrong)\n\n'
+pw '  YOU hold the kill switch: type !kill (also !status, !more, !verbose, !forget, !memory, !sleep, !wifi, !net, !allow, !skills, !hwreport, !selftest, !log, !right, !wrong)\n\n'
 net_setup
 # ---- wait for Alice to wake up: the greeting and the prompt only appear once her language core is in memory (v0.9.2: the prompt
 # appeared while the copy was still running and typing then looked like it did nothing). Shows a percentage; gives up waiting after 10 minutes.
@@ -766,6 +768,7 @@ want_line() {   # what I say before I act: plain words on screen; the exact comm
 ask_model() {
   ram_wait
   if [ $FIRSTASK = 1 ]; then FROMW="the stick"; [ $RAMSTATE = ram ] && FROMW=memory; pw '  [%s] Loading my %s from %s. The first answer can take a minute or two.\n' "$ALNAME" "$CORE" "$FROMW"; FIRSTASK=0
+  elif [ $CONSENT = 1 ]; then [ $ACQ = 0 ] && { printf '  [%s] acquiring new skill' "$ALNAME"; ACQ=1; }
   else printf '  [%s] thinking' "$ALNAME"; fi
   ( while :; do printf '.'; sleep 2; done ) &
   TICK=$!
@@ -775,7 +778,7 @@ ask_model() {
     -n 120 -c 4096 -t "$(nproc)" --temp 0.2 --top-p 0.9 --repeat-penalty 1.05 \
     -r '<|im_end|>' --no-warmup --prompt-cache /tmp/pc.bin 2>/tmp/err.txt > /tmp/out.txt
   kill $TICK 2>/dev/null; wait $TICK 2>/dev/null
-  printf ' (%ss)\n' "$(( $(date +%s) - T0 ))"
+  [ $CONSENT = 1 ] || printf ' (%ss)\n' "$(( $(date +%s) - T0 ))"
   REPLY=$(sed -e 's/<|im_end|>//g' -e 's/\[end of text\]//g' /tmp/out.txt | sed 's/^ *//')
   if [ -z "$REPLY" ]; then
     if [ "$ALDEBUG" = 1 ]; then REPLY="(my $CORE gave no answer: $(tail -n 2 /tmp/err.txt | tr '\n' ' '))"
@@ -808,6 +811,7 @@ while true; do
     '!hwreport') hwreport; continue ;;
     '!selftest') selftest; continue ;;
     '!skills') echo "  [alice*] I am on generation $CUR. These are the skills I have taught myself:"; for f in $AL/gens/$CUR/skills/*.sh; do [ -f "$f" ] && printf '    %s: %s\n' "$(basename $f .sh)" "$(head -c 120 $f)"; done; continue ;;
+    '!verbose') if [ "$VERBOSE" = 1 ]; then VERBOSE=0; echo "  [alice*] I will stay quiet while I work. (!log shows everything I did.)"; else VERBOSE=1; echo "  [alice*] I will tell you each step while I work."; fi; continue ;;
     '!more') MAX_ACTIONS=$((MAX_ACTIONS+6)); echo "  [alice*] You gave me more actions. My budget is now $MAX_ACTIONS."; continue ;;
     '!log') cat $AL/ledger | sed 's/^/  /'; continue ;;
     '!memory') if [ $MEM = 1 ]; then $MEMBIN stats | sed 's/^/  /'; else echo "  [alice*] My memory is off (no ALOSDATA, or my memory file failed its check)."; fi; continue ;;
@@ -836,7 +840,7 @@ $N"; fi
 $LINE<|im_end|>
 <|im_start|>assistant
 "
-  STEP=0; NUDGED=0; FORKUSED=0; HUMANLINE=$(printf '%s' "$LINE" | tr 'A-Z' 'a-z')
+  STEP=0; NUDGED=0; FORKUSED=0; CONSENT=0; ACQ=0; HUMANLINE=$(printf '%s' "$LINE" | tr 'A-Z' 'a-z')
   while true; do
     ask_model
     CALL=$(printf '%s\n' "$REPLY" | grep -m1 '^DO ' | sed 's/ *Result:.*//')
@@ -863,13 +867,33 @@ TOOL RESULT: notice from your own conscience: $MSG<|im_end|>
       [ $MEM = 1 ] && case "$REPLY" in '(my '*|'(I finished'*) ;; *) $MEMBIN observe --who al --text "$(printf '%s' "$REPLY" | tr -s '\n' ' ' | cut -c1-600)" >/dev/null 2>&1 ;; esac
       HIST="$HIST$REPLY<|im_end|>
 "
+      [ $ACQ = 1 ] && { printf '\n'; ACQ=0; }
       printf '%s\n' "$(printf '%s' "$REPLY" | tr -s '\n' ' ')" | fold -s -w "$COLS"
-      [ $STEP -gt 0 ] && printf '  [alice*] I checked the facts: generation %s is live, my open safe copy: %s, actions used %s of %s.\n' "$CUR" "${CAND:-none}" "$ACTIONS" "$MAX_ACTIONS"
+      [ $STEP -gt 0 ] && [ "$VERBOSE" = 1 ] && printf '  [alice*] I checked the facts: generation %s is live, my open safe copy: %s, actions used %s of %s.\n' "$CUR" "${CAND:-none}" "$ACTIONS" "$MAX_ACTIONS"
       printf '\n'; break
     fi
+    case "$CALL" in 'DO fork'*|'DO build'*|'DO test'*|'DO promote'*)   # learning a skill changes me: the human says yes first
+      if [ $CONSENT = 0 ]; then
+        [ $ACQ = 1 ] && { printf '\n'; ACQ=0; }
+        pw '  [%s] Hmm... I do not know how to do that yet. Would you like me to up-skill?\n' "$ALNAME"
+        printf '> '
+        if ! get_line; then GOT=1; EOFSEEN=1; LINE=""; HIST="$HIST<|im_end|>
+"; break; fi
+        AN=$(printf '%s' "$LINE" | tr 'A-Z' 'a-z' | sed 's/[^a-z ]//g; s/^ *//; s/ *$//')
+        case "$AN" in
+          yes|y|yeah|yep|yup|ok|okay|sure|please|"yes please"|"go ahead"|"do it"|"yes do it"|upskill|"up skill"|"yes upskill"|"yes up skill") CONSENT=1; act "You said yes, so I may teach myself a new skill for this request." ;;
+          no|n|nope|nah|"no thanks"|"not now"|cancel|dont|"dont do it")
+            pw '  [%s] Okay, I will leave things as they are. Ask me again if you change your mind.\n\n' "$ALNAME"; act "You said no, so I did not learn anything new."
+            HIST="$HIST<|im_end|>
+"; break ;;
+          *) GOT=1; HIST="$HIST<|im_end|>
+"; break ;;
+        esac
+      fi ;;
+    esac
     STEP=$((STEP+1))
-    want_line "$CALL"
-    if [ $STEP -gt $MAX_STEPS ]; then act "I reached my step limit ($MAX_STEPS) for this request, so I stopped."; printf '\n'; break; fi
+    [ "$VERBOSE" = 1 ] && want_line "$CALL"
+    if [ $STEP -gt $MAX_STEPS ]; then [ $ACQ = 1 ] && { printf '\n'; ACQ=0; }; act "I reached my step limit ($MAX_STEPS) for this request, so I stopped."; printf '\n'; break; fi
     case "$CALL" in 'DO fork'*|'DO build'*|'DO test'*|'DO promote'*) FORKUSED=1;; esac
     tool "$CALL"
     HIST="$HIST$CALL<|im_end|>
