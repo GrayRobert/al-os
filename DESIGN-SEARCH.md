@@ -69,3 +69,6 @@ Result text is third-party page text and is the main prompt-injection channel: w
 - https://yacy.net/faq/ , https://community.searchlab.eu/t/getting-results-searches-outside-my-own-crawls/3402
 - https://github.com/deedy5/duckduckgo_search/issues/290
 - Live calls: api.duckduckgo.com, api.tavily.com/search (keyless header), api.context.dev/v1/web/search, six public SearXNG instances, all from the build sandbox.
+
+## Decision record (Rob, Monday 7 December 2026, 13:07)
+Rob accepted using the keyless Tavily and Context.dev search services even though they see the query text. The Gate's default allowlist stays as shipped in v0.9.2 (he did not ask to change it). Residual risk is unchanged: a paraphrase of private information or a slow drip of small queries can still leave the machine. "DO ask" (a keyed AI provider) is still not built and needs his provider choice and a key.
