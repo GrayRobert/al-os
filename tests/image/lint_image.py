@@ -44,7 +44,11 @@ def main():
         ird = os.path.join(tmp, 'ird')
         open(ird, 'wb').write(subprocess.run(['xz', '-dc', os.path.join(out, 'boot/initramfs-lts.xz')], check=True, capture_output=True).stdout)
         x = os.path.join(tmp, 'x'); os.makedirs(x)
-        sh('7z', 'x', '-y', '-o' + x, ird)
+        # 7z exits 2 on non-fatal cpio problems (device nodes or symlinks it cannot create as non-root): tolerate it, show stderr, then check the files we need are there
+        rr = subprocess.run(['7z', 'x', '-y', '-o' + x, ird], capture_output=True, text=True)
+        if rr.returncode != 0: print('INFO 7z exit %d unpacking the initramfs; stderr: %s' % (rr.returncode, (rr.stderr or rr.stdout)[-600:]))
+        check(os.path.exists(os.path.join(x, 'init')), 'initramfs unpacked and has init')
+        check(os.path.isdir(os.path.join(x, 'lib/modules')), 'initramfs has lib/modules')
         init = open(os.path.join(x, 'init')).read()
         r = subprocess.run(['sh', '-n', os.path.join(x, 'init')], capture_output=True, text=True)
         check(r.returncode == 0, 'init has no shell syntax errors ' + r.stderr[:100])
