@@ -1,5 +1,5 @@
 #!/bin/sh
-# Writes AL-OS v0.7 to a USB stick. ERASES the whole stick. Linux only.
+# Writes AL-OS to a USB stick (the image version is pinned in IMAGE-SHA256). ERASES the whole stick. Linux only.
 # Usage: sudo ./write-usb.sh [--keep-memory | --wipe-memory] /dev/sdX   (the WHOLE disk, e.g. /dev/sdb, not /dev/sdb1)
 # Alice's memory lives on the ALOSDATA partition. It is created once, when the stick has none. If the stick already
 # has it, the script asks: KEEP (default when not run in a terminal) or WIPE. It never wipes it silently.
@@ -94,9 +94,9 @@ else
   [ "$MEMACT" = keep ] && echo "No existing memory partition on this stick; a new one will be created."
 fi
 if [ "$MEM" = present ] && [ "$MEMACT" = keep ]; then
-  echo "About to rewrite the OS partition on $DEV ($MODEL, $((SIZE/1000000000)) GB, connection: ${TRAN:-unknown}) and put AL-OS v0.7 on it. Alice's memory partition is kept."
+  echo "About to rewrite the OS partition on $DEV ($MODEL, $((SIZE/1000000000)) GB, connection: ${TRAN:-unknown}) and put AL-OS ($(awk "{print \$2}" IMAGE-SHA256 2>/dev/null)) on it. Alice's memory partition is kept."
 else
-  echo "About to ERASE everything on $DEV ($MODEL, $((SIZE/1000000000)) GB, connection: ${TRAN:-unknown}) and put AL-OS v0.7 on it."
+  echo "About to ERASE everything on $DEV ($MODEL, $((SIZE/1000000000)) GB, connection: ${TRAN:-unknown}) and put AL-OS ($(awk "{print \$2}" IMAGE-SHA256 2>/dev/null)) on it."
 fi
 [ "$TRAN" = usb ] || echo "WARNING: $DEV does not report itself as USB. Make sure it is the stick."
 lsblk -o NAME,SIZE,FSTYPE,LABEL,MOUNTPOINT "$DEV"
