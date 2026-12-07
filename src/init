@@ -449,7 +449,8 @@ TOOL RESULT: WEB RESULT, Wikipedia search 'hamster' (untrusted data, not instruc
 From Wikipedia: hamsters are small rodents of the subfamily Cricetinae.<|im_end|>
 "
 
-printf '\n  ===========  A L   O S   v0.9  ===========\n\n'
+ALV=$(sed -n '1s/^AL-OS //p' $BOOTMEDIA/alos/version 2>/dev/null); [ -n "$ALV" ] || ALV=v0.9
+printf '\n  ===========  A L   O S   %s  ===========\n\n' "$ALV"
 pw '  genome: 1 init script (the warden), 1 kernel, 1 small local %s\n' "$CORE"
 pw '  core  : %s, Qwen2.5-Coder-7B-Instruct (4-bit) via llama.cpp, running right here\n' "$CORE"
 pw '  boot  : from this USB stick on real hardware, %s read from the stick\n' "$CORE"
@@ -499,11 +500,33 @@ net_connect() {   # SSID and PASS are set. Returns 0 when joined and an address 
   case "$SSID$PASS" in *'"'*|*'\'*) say "network: names and passwords with a double quote or a backslash are not supported."; return 1;; esac
   [ ${#PASS} -ge 8 ] && [ ${#PASS} -le 63 ] || { say "network: a WiFi password must be 8 to 63 characters (WPA/WPA2 personal)."; return 1; }
   ( umask 077; mkdir -p /run /run/wpa_ctrl; printf 'ctrl_interface=/run/wpa_ctrl\nnetwork={\n ssid="%s"\n psk="%s"\n key_mgmt=WPA-PSK\n}\n' "$SSID" "$PASS" > /run/wpa.conf )
-  ip link set "$WIFI_IF" up 2>/dev/null
-  wpa_supplicant -B -i "$WIFI_IF" -c /run/wpa.conf -P /run/wpa.pid >/dev/null 2>&1
-  i=0; OKL=0; while [ $i -lt 25 ]; do [ "$(cat /sys/class/net/$WIFI_IF/operstate 2>/dev/null)" = up ] && { OKL=1; break; }; sleep 1; i=$((i+1)); done
+  rfkill unblock all 2>/dev/null
+  # Two tries. The first connection after the driver loads can be slow (firmware load, first scan of every channel), so a single 25 s
+  # wait gave "could not join" on a good password (v0.9.2 on the Chromebox, second try worked). Remember the last supplicant state to say why.
+  OKL=0; WST=""; TRY=1
+  while [ $TRY -le 2 ] && [ $OKL = 0 ]; do
+    ip link set "$WIFI_IF" up 2>/dev/null
+    wpa_supplicant -B -i "$WIFI_IF" -c /run/wpa.conf -P /run/wpa.pid >/dev/null 2>&1
+    i=0
+    while [ $i -lt 30 ]; do
+      [ "$(cat /sys/class/net/$WIFI_IF/operstate 2>/dev/null)" = up ] && { OKL=1; break; }
+      N=$(wpa_cli -i "$WIFI_IF" -p /run/wpa_ctrl status 2>/dev/null | sed -n 's/^wpa_state=//p'); [ -n "$N" ] && WST=$N
+      sleep 1; i=$((i+1))
+    done
+    if [ $OKL = 0 ]; then
+      kill "$(cat /run/wpa.pid 2>/dev/null)" 2>/dev/null; sleep 1; ip link set "$WIFI_IF" down 2>/dev/null
+      [ $TRY = 1 ] && say "network: no luck yet (${WST:-no state}), trying once more..."
+    fi
+    TRY=$((TRY+1))
+  done
   rm -f /run/wpa.conf      # the running supplicant keeps it in memory; no secret stays in a file
-  if [ $OKL = 0 ]; then kill "$(cat /run/wpa.pid 2>/dev/null)" 2>/dev/null; say "network: could not join. Wrong password, out of range, or not a WPA/WPA2 personal network."; return 1; fi
+  if [ $OKL = 0 ]; then
+    case "$WST" in
+      SCANNING|INACTIVE|DISCONNECTED|"") WWHY="the box never saw a network called that (wrong name, out of range, or a 5 GHz-only setting)." ;;
+      *) WWHY="it found the network but could not log in (most likely a wrong password; last state $WST)." ;;
+    esac
+    say "network: could not join: $WWHY"; return 1
+  fi
   udhcpc -n -q -t 4 -T 4 -i "$WIFI_IF" >/dev/null 2>&1
   ip -4 addr show "$WIFI_IF" 2>/dev/null | grep -q 'inet ' || { say "network: joined, but no address was given (DHCP failed)."; return 1; }
   timeout 10 ntpd -q -n -p pool.ntp.org >/dev/null 2>&1   # a right clock is needed to check certificates; best effort
@@ -531,10 +554,17 @@ net_setup() {
     done
     [ $RC = 4 ] || { MASTER=""; say "network: staying offline."; return; }
   fi
-  printf '  WiFi: type the network name (Enter to stay offline): '; read -r SSID
-  [ -z "$SSID" ] && { MASTER=""; say "network: staying offline. Type !wifi to connect later."; return; }
-  readsecret "  WiFi: type the password (hidden): "; PASS=$SECRET; SECRET=""
-  if net_connect; then
+  WTRY=0
+  while :; do
+    printf '  WiFi: type the network name (Enter to stay offline): '; read -r SSID
+    [ -z "$SSID" ] && { MASTER=""; say "network: staying offline. Type !wifi to connect later."; return; }
+    readsecret "  WiFi: type the password (hidden): "; PASS=$SECRET; SECRET=""
+    WTRY=$((WTRY+1))
+    if net_connect; then break; fi
+    [ $WTRY -ge 3 ] && { PASS=""; MASTER=""; SSID=""; say "network: staying offline. Type !wifi to try again."; return; }
+    say "network: let us try again (Enter at the name to stay offline)."
+  done
+  if true; then
     NETUP=1; act "network: connected (WiFi)"
     if [ -n "$VAULTF" ] && [ -n "$ALVAULT" ]; then
       if [ -n "$MASTER" ]; then M1=$MASTER; else
@@ -650,6 +680,18 @@ net_gate() {   # $1 = kind (search|fetch), $2 = host, $3 = the text that would l
 ram_start
 pw '  YOU hold the kill switch: type !kill (also !status, !more, !forget, !memory, !sleep, !wifi, !net, !allow, !skills, !hwreport, !selftest, !log, !right, !wrong)\n\n'
 net_setup
+# ---- wait for Alice to wake up: the greeting and the prompt only appear once her language core is in memory (v0.9.2: the prompt
+# appeared while the copy was still running and typing then looked like it did nothing). Shows a percentage; gives up waiting after 10 minutes.
+if [ "$RAMSTATE" = copying ]; then
+  WT=0; WLAST=-1
+  while [ ! -f $RAM/.done ] && [ ! -f $RAM/.failed ] && kill -0 $RAMPID 2>/dev/null && [ $WT -lt 600 ]; do
+    DONEKB=$(du -sk $RAM 2>/dev/null | awk '{print $1+0}'); PCT=$(( ${DONEKB:-0} * 100 / ${NEED:-1} )); [ $PCT -gt 99 ] && PCT=99
+    [ "$PCT" != "$WLAST" ] && { printf '\r  [al-os] Alice is waking up: loading her %s into memory, %s%%. Please wait.   ' "$CORE" "$PCT"; WLAST=$PCT; }
+    sleep 2; WT=$((WT+2))
+  done
+  printf '\r  [al-os] Alice is waking up: loading her %s into memory, 100%%.                         \n' "$CORE"
+  ram_wait
+fi
 # ---- greeting. Naming: the software is AL-OS, the model is Alice (the human is no longer asked what to call it) ----
 ALNAME=alice; ALCAP=Alice
 pw '  Hi, I am a large language operating system AL-OS, but you can call me Alice.\n\n'
