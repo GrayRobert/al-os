@@ -22,7 +22,7 @@ name `brain`.
 Verified here (in QEMU, both boot paths): BIOS (SeaBIOS + syslinux) and UEFI (OVMF +
 systemd-boot) both boot the stick to Alice's prompt; all 25 driver modules load; the stick is
 found by label and mounted; !status and !kill work; clean poweroff. Verified natively:
-the warden logic with a real model (fork -> build -> test -> PASS -> warden fact check ->
+her conscience logic with a real model (fork -> build -> test -> PASS -> conscience fact check ->
 !status -> !kill), the same check v0.4 passed.
 NOT verified: real hardware (your box is the first real test), the 7B language core's speed and
 behaviour on real hardware (the QEMU test used a small stand-in language core; the 7B files were
