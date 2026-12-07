@@ -204,7 +204,7 @@ if [ -n "$DATA" ] && [ -f $DATA/al/current ]; then
   RC=$(cat $DATA/al/current 2>/dev/null)
   KB=$(du -sk $DATA/al 2>/dev/null | cut -f1)
   if [ -d "$DATA/al/gens/$RC" ] && [ "${KB:-9999}" -lt 3000 ]; then
-    rm -rf $AL/gens; cp -R $DATA/al/. $AL/ && CUR=$RC && : > $AL/candidate && RESTORED=$CUR
+    rm -rf $AL/gens; cp -R $DATA/al/. $AL/ && chmod -R u+rwX,go+rX $AL && CUR=$RC && : > $AL/candidate && RESTORED=$CUR
   else
     printf '  [warden] saved state on ALOSDATA looks wrong or too big (%s KB). Starting fresh; it is left untouched.\n' "${KB:-?}"
     mkdir -p $AL/gens/0/skills; printf 'rev\n' > $AL/gens/0/index; echo rev > $AL/gens/0/skills/reverse.sh
@@ -216,6 +216,7 @@ fi
 act() { printf '%s\n' "$*" >> $AL/ledger; pw '  [warden] %s\n' "$*"; }
 
 runjail() {   # $1 = skill file, $2 = input. Output in JOUT. Runs as an unprivileged user, time and size limited.
+  [ "$DEV" = 0 ] && chmod -R u+rwX,go+rX $AL/gens 2>/dev/null   # files restored from the FAT data partition are root-only; the jail user must be able to read skills
   if [ "$DEV" = 0 ]; then
     JOUT=$(printf '%s\n' "$2" | env -i PATH=$JAILPATH /usr/bin/timeout $RUN_SECS /bin/su -s /bin/sh nobody -c "ulimit -t 3; ulimit -f 16; ulimit -u 30; exec /bin/sh $1" 2>&1 | head -c 600)
   else
@@ -292,7 +293,7 @@ tool() {
   fork)
     if [ -n "$CAND" ]; then RES="a fork (generation $CAND) is already open"; act "fork refused: generation $CAND already open"; return; fi
     N=$(cat $AL/nextgen); echo $((N+1)) > $AL/nextgen
-    cp -a $AL/gens/$CUR $AL/gens/$N; : > $AL/gens/$N/passed; : > $AL/gens/$N/new
+    cp -a $AL/gens/$CUR $AL/gens/$N; chmod -R u+rwX,go+rX $AL/gens/$N; : > $AL/gens/$N/passed; : > $AL/gens/$N/new
     CAND=$N; echo $N > $AL/candidate
     RES="forked generation $CUR into generation $N. Nothing is live yet."; act "fork: generation $CUR -> $N (not live)";;
   build)
