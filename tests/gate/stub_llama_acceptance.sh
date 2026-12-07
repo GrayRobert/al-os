@@ -1,7 +1,22 @@
 #!/bin/sh
-# scripted stand-in for llama-completion: plays the hardware acceptance flow. Pipeline test only.
+# scripted stand-in for llama-completion: plays the hardware acceptance flow. Pipeline test only. The "data" is whatever the
+# skill prints on the host; the second scenario (RAM speed) uses a fixed value because the test machine has no real answer.
 f=""; while [ $# -gt 0 ]; do [ "$1" = -f ] && f=$2; shift; done
 grep -q "You are Alice, the language model" "$f" || { echo "[]"; exit 0; }
+last=$(awk 'BEGIN{RS="<\\|im_start\\|>user\n"} NR>1 && $0 !~ /^TOOL RESULT/ {l=$0} END{print l}' "$f")
+case "$last" in
+  *[Ss]peed*)
+    n=$(cat /tmp/stub-n2 2>/dev/null || echo 0); n=$((n+1)); echo $n > /tmp/stub-n2
+    case $n in
+    1) echo "DO fork";;
+    2) echo "DO build ramspeed | echo Memory speed 2333 MHz";;
+    3) echo "DO test ramspeed | x => ~2333";;
+    4) echo "DO promote";;
+    5) echo "DO use ramspeed | x";;
+    6) echo "I now have a new skill for checking my memory speed. Memory speed is 2333 MHz.";;
+    *) echo "done";;
+    esac; exit 0;;
+esac
 n=$(cat /tmp/stub-n 2>/dev/null || echo 0); n=$((n+1)); echo $n > /tmp/stub-n
 case $n in
 1) echo "I do not know how to check my hardware yet. I will teach myself and come back."; echo "DO fork";;
@@ -9,6 +24,6 @@ case $n in
 3) echo "DO test hw | x => ~model name";;
 4) echo "DO promote";;
 5) echo "DO use hw | x";;
-6) echo "I taught myself a skill called hw. This computer has the CPU and memory listed above.";;
+6) echo "I now have a new skill for checking my underlying hardware. This computer has the CPU and memory listed above.";;
 *) echo "done";;
 esac
