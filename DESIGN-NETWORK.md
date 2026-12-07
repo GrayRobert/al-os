@@ -33,7 +33,7 @@ nearby, so the network has to be WiFi from a terminal-only boot.
   remember, you are asked again next boot.
 
 ## 4. Web access for Alice (walls)
-- Alice gets no socket. Her skills run as `nobody` with a short command list (no networking tools). Only the warden, as root, fetches.
+- Alice gets no socket. Her skills run as `nobody` with a short command list (no networking tools). Only her conscience, as root, fetches.
 - `DO search | words` uses Wikipedia's search API (free, no key, answers programs). General search engines (DuckDuckGo, Bing, Mojeek)
   blocked or hid results from a program when tried, so v0.8 does not claim general web search.
 - `DO fetch | https://address`: https only; no user names, ports, IP addresses or local names in the address; GET only (HTTP/1.0, so no
