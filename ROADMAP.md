@@ -39,7 +39,10 @@ The Chromebox has no Ethernet nearby, so the first network is WiFi (Intel Wirele
 - Done when: you ask her to look something up, she asks to search, you approve, she answers from the page, and `!log` shows what she read.
 - Not in v0.8: general web search engines (they block programs), logging in to sites, downloads, WiFi for companies or hotels.
 
-## Stage 3: v0.9, soft skills (was v0.8) (knowing what to do with the access)
+## Stage 2c: v0.9, the Gate, search and automated boot tests (built; CI and Chromebox pending)
+The Gate replaces per-request approval; search adapters; `!hwreport`, `!selftest`; image lint and a QEMU boot matrix in CI.
+
+## Stage 3: v0.10, soft skills (was v0.8, then v0.9) (knowing what to do with the access)
 Access without know-how is just a cable. A small set of built-in skills, each one a short script with
 a one-line description he can read:
 - search (via a public search or a configured one), read a page and summarise it, check a
