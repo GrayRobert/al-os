@@ -41,3 +41,8 @@ verified: booting the v0.6 image at all (QEMU or hardware), the real ALOSDATA mo
 on a USB stick, any of write-usb-mac.sh on a Mac (diskutil/newfs_msdos steps, whether macOS
 notices the new partition without a replug), unclean-poweroff behaviour of FAT with the sync mount.
 
+
+## v0.9 (Gate, search, acceptance flow)
+Verified on a host (not on an image, not on the Chromebox): Gate refusals (unlisted host, http, raw IP, ?query on unlisted host, private words, long numbers, WiFi secret, long text after web text, kill switch after 3 blocked requests); live Tavily search; the hardware acceptance flow with a scripted stand-in model (fork, build, test, promote, use, answer, then `!skills`, `!log`, `!hwreport`, `!selftest`, `!net off`) driven by `tests/boot/qemu_boot.py` against the init.
+Not verified: a real 7B model choosing those steps; Context.dev path; QEMU matrix (first run is in CI); real WiFi on the Chromebox.
+On the Chromebox: flash, boot, type "Tell me about your hardware". Expect: a line that she does not know yet, then fork, build, test, promote, use, an answer. Then `!skills` (the new skill is listed), `!log` (each step), `!net`. If anything fails, type `!hwreport` and `!selftest` and send the output.
