@@ -12,7 +12,7 @@ grep -q "tavily\|context" $T/calls && { echo "FAIL: named Wikipedia but another 
 grep -q "wikipedia.org" $T/calls || { echo "FAIL: Wikipedia not used"; BAD=1; }
 HUMANLINE="what is a chromebox"; : > $T/calls; : > $AL/ledger; search_web "$Q"
 grep -q "tavily" $T/calls || { echo "FAIL: normal search should try the search services first"; BAD=1; }
-grep -q "search service tavily failed: no reply" $AL/ledger || { echo "FAIL: failure reason missing from the log"; BAD=1; }
+grep -q "The search service tavily did not work for me: no reply" $AL/ledger || { echo "FAIL: failure reason missing from the log"; BAD=1; }
 # Lua missing must be named, not 'no results'
 web_req() { printf '{"results":[]}' > /tmp/web.body; ST="HTTP/1.0 200 OK"; WEBERR=""; return 0; }
 search_adapter tavily; grep -q "" /dev/null; [ "$WEBERR" = "${WEBERR#my reader}" ] && { echo "FAIL: missing Lua not reported ($WEBERR)"; BAD=1; }
