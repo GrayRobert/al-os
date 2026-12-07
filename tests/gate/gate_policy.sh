@@ -1,5 +1,5 @@
 
-AL=/tmp/tt/al; WALL=/tmp/tt/w; DEV=1; JAILPATH=/usr/bin:/bin; RUN_SECS=3; ACTIONS=0; MAX_ACTIONS=200; BOOTMEDIA=/tmp/bm; DATA=/tmp/tt/data; MEM=1
+AL=/tmp/tt/al; WALL=/tmp/tt/w; DEV=1; SAFEPATH=/usr/bin:/bin; RUN_SECS=3; ACTIONS=0; MAX_ACTIONS=200; BOOTMEDIA=/tmp/bm; DATA=/tmp/tt/data; MEM=1
 rm -rf /tmp/tt; mkdir -p $AL/gens/0/skills $WALL $DATA; echo 1 > $AL/nextgen; echo 0 > $AL/stack; echo 0 > $AL/current; : > $AL/candidate; : > $AL/ledger
 rm -f /tmp/quota.*
 cat > /tmp/tt/memstub <<'S'
@@ -9,8 +9,8 @@ S
 chmod +x /tmp/tt/memstub; MEMBIN=/tmp/tt/memstub
 act(){ echo "ACT $*" >> $AL/ledger; }; say(){ echo "SAY $*"; }; save_state(){ :; }; CUR=0; CAND=""
 echo hi > $WALL/commandments.txt; WALLSUM=x
-eval "$(sed -n '/^runjail()/,/^# ---------------- the mind/p' /tmp/v7/src/init | sed '$d')"
-eval "$(sed -n '/^# ---- v0.8: network/,/^ram_start$/p' /tmp/v7/src/init | sed '$d')"
+eval "$(sed -n '/^runsafe()/,/^# ---------------- the mind/p' /tmp/chk/src/init | sed '$d')"
+eval "$(sed -n '/^# ---- v0.8: network/,/^ram_start$/p' /tmp/chk/src/init | sed '$d')"
 LUABIN=/tmp/verify/build/mem/lua
 NETUP=1; TAINT=0; HUMANSAID="look up the Linux proc filesystem"
 t(){ echo "== $1"; tool "$1"; echo "-> $RES" | cut -c1-${2:-450}; }
