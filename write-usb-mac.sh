@@ -1,5 +1,5 @@
 #!/bin/sh
-# Writes AL-OS v0.7 to a USB stick FROM A MAC. ERASES the whole stick.
+# Writes AL-OS to a USB stick FROM A MAC (the image version is pinned in IMAGE-SHA256). ERASES the whole stick.
 # Usage: ./write-usb-mac.sh [--data-only] [--keep-memory | --wipe-memory] /dev/diskN     (N = the stick's number from `diskutil list external`)
 # Alice's memory lives on the ALOSDATA partition. It is created once, when the stick has none. If the stick already
 # has it, the script asks: KEEP (default when not run in a terminal) or WIPE. It never wipes it silently.
@@ -130,9 +130,9 @@ else
   [ "$MEMACT" = keep ] && echo "No existing memory partition on this stick; a new one will be created."
 fi
 if [ "$MEM" = present ] && [ "$MEMACT" = keep ]; then
-  echo "About to rewrite the OS partition on $DEV ($NAME, $((SIZE/1000000000)) GB) and put AL-OS v0.7 on it. Alice's memory partition is kept."
+  echo "About to rewrite the OS partition on $DEV ($NAME, $((SIZE/1000000000)) GB) and put AL-OS ($(awk '{print $2}' IMAGE-SHA256 2>/dev/null)) on it. Alice's memory partition is kept."
 else
-  echo "About to ERASE everything on $DEV ($NAME, $((SIZE/1000000000)) GB) and put AL-OS v0.7 on it."
+  echo "About to ERASE everything on $DEV ($NAME, $((SIZE/1000000000)) GB) and put AL-OS ($(awk '{print $2}' IMAGE-SHA256 2>/dev/null)) on it."
 fi
 diskutil list "$DEV"
 printf 'Type the device name (%s) to confirm: ' "$DEV"
@@ -183,8 +183,22 @@ restore_mem() {
   sudo dd if="$MBRF" of="$RAW" bs=512 count=1 conv=notrunc 2>/dev/null || die "cannot write the partition table. The memory data itself was not touched."
   rm -f "$MBRF" "$ENTSAVE"; sync
   i=0; while ! diskutil info "${DEV}s2" >/dev/null 2>&1 && [ $i -lt 15 ]; do sleep 1; i=$((i+1)); done
-  VOL=$(diskutil info "${DEV}s2" 2>/dev/null | awk -F': *' '/Volume Name/{print $2}')
-  [ "$VOL" = ALOSDATA ] || die "partition 2 came back without the ALOSDATA name. Alice's memory was not erased by this script. Unplug and replug the stick, then check it."
+  # macOS can take a while to read the label of a partition that just reappeared (or never mounts it), so "Volume Name" is
+  # often blank for a few seconds. Ask for it again, nudge it with a mount, and as the real test read the FAT label straight
+  # from the partition's first sector (bytes 71-81 of a FAT32 boot sector). That read needs no help from macOS.
+  VOL=""; i=0
+  while [ "$i" -lt 12 ]; do
+    VOL=$(diskutil info "${DEV}s2" 2>/dev/null | awk -F': *' '/Volume Name/{print $2}')
+    [ "$VOL" = ALOSDATA ] && break
+    [ "$i" = 3 ] && diskutil mount "${DEV}s2" >/dev/null 2>&1 || true
+    sleep 1; i=$((i+1))
+  done
+  RAWLAB=$(sudo dd if="$RAW" bs=512 skip="$MSTART" count=1 2>/dev/null | dd bs=1 skip=71 count=11 2>/dev/null | tr -d '\000' | sed 's/ *$//')
+  if [ "$RAWLAB" = ALOSDATA ]; then
+    [ "$VOL" = ALOSDATA ] || echo "Note: the memory partition's label reads ALOSDATA on the stick itself; macOS was slow to show it. Fine."
+  else
+    die "partition 2 does not read as ALOSDATA (label on the stick: '$RAWLAB', macOS says '$VOL'). Alice's memory was not erased by this script. Unplug and replug the stick, then run: diskutil info ${DEV}s2"
+  fi
 }
 
 if [ "$DATAONLY" = 1 ]; then
