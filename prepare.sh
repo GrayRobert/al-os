@@ -10,23 +10,27 @@ F2=qwen2.5-coder-7b-instruct-q4_k_m-00002-of-00002.gguf   # 689872288 bytes
 S1=3993201376; S2=689872288
 # The boot image (~60 MB) lives in the GitHub release, not in git. IMAGE-SHA256 pins exactly which image this
 # checkout expects. A cached usb-template.img.xz that does not match is replaced (an old image used to be reused silently).
-TPL_URL=https://github.com/GrayRobert/al-os/releases/download/v0.8.1/usb-template.img.xz
+# IMAGE-SHA256 holds: <sha256>  <release tag>, for example: abc123...  v0.9.0
 EXPECT=$(cut -d' ' -f1 IMAGE-SHA256 2>/dev/null)
-[ -n "$EXPECT" ] || { echo "IMAGE-SHA256 is missing or empty (re-download this folder from the v0.7-memory branch)"; exit 1; }
+TAG=$(awk '{print $2}' IMAGE-SHA256 2>/dev/null)
+[ -n "$TAG" ] || { echo "IMAGE-SHA256 has no release tag (second column). Re-download this folder."; exit 1; }
+TPL_URL=https://github.com/GrayRobert/al-os/releases/download/$TAG/usb-template.img.xz
+echo "This folder expects boot image $TAG, sha256 $EXPECT"
+[ -n "$EXPECT" ] || { echo "IMAGE-SHA256 is missing or empty (re-download this folder)"; exit 1; }
 hashof() { if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1" | cut -d' ' -f1; else shasum -a 256 "$1" | cut -d' ' -f1; fi; }
 if [ -s usb-template.img.xz ] && [ -z "$ALOS_SKIP_HASH" ] && [ "$(hashof usb-template.img.xz)" != "$EXPECT" ]; then
-  echo "The usb-template.img.xz in this folder is not the v0.8.1 image (an older or different one). Moving it to usb-template.img.xz.old and downloading the right one."
+  echo "The usb-template.img.xz in this folder is not the $TAG image (an older or different one). Moving it to usb-template.img.xz.old and downloading the right one."
   mv -f usb-template.img.xz usb-template.img.xz.old
 fi
 if [ ! -s usb-template.img.xz ]; then
   echo "Downloading the boot image usb-template.img.xz (~60 MB)..."
   curl -L --fail -o usb-template.img.xz.part "$TPL_URL" && mv usb-template.img.xz.part usb-template.img.xz \
-    || { rm -f usb-template.img.xz.part; echo "boot image download failed (is the v0.8.1 release published?), run again"; exit 1; }
+    || { rm -f usb-template.img.xz.part; echo "boot image download failed (is the $TAG release published?), run again"; exit 1; }
   if [ -z "$ALOS_SKIP_HASH" ] && [ "$(hashof usb-template.img.xz)" != "$EXPECT" ]; then
     rm -f usb-template.img.xz; echo "the downloaded image does not match IMAGE-SHA256; removed it. Run again."; exit 1
   fi
 fi
-echo "boot image ready: v0.8.1 (sha256 checked)"
+echo "boot image ready: $TAG, sha256 $(hashof usb-template.img.xz) (checked)"
 mkdir -p brain
 sz() { { wc -c < "$1"; } 2>/dev/null | tr -d ' '; }   # macOS wc pads with spaces
 get() { # url-name stick-name size
