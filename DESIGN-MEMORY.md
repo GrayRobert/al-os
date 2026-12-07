@@ -319,7 +319,7 @@ Source tiers and their confidence ceilings (*initial*):
 | Tier | Meaning | Ceiling | Extracted into facts? |
 |---|---|---|---|
 | user | The human typed it | 0.95 | yes |
-| tool | Output of the warden or a skill, verifiable in the ledger | 0.85 | yes |
+| tool | Output of her conscience or a skill, verifiable in the ledger | 0.85 | yes |
 | import | Loaded by the owner (notes file) | 0.75 | yes |
 | web | Fetched text, with URI, domain and hash | 0.70 (and 0.40 for a single domain) | yes, as candidates |
 | al | Alice's own words | 0.30 | **no**, unless the human says `!right` |
@@ -344,8 +344,8 @@ Rules:
   notes are never instructions and lose to the directives. A prompt-level rule is a mitigation for a
   small model, not a guarantee. The enforcement that matters is structural: the memory process does
   not run commands, and Alice cannot write to the database.
-- **Only the warden writes.** `almem` is called by init as root. The ALOSDATA mount is root-only. The
-  jailed skills run as `nobody` and cannot reach it.
+- **Only her conscience writes.** `almem` is called by init as root. The ALOSDATA mount is root-only. The
+  safe-workspace skills run as `nobody` and cannot reach it.
 - **Prompt-injection through stored text.** Stored web text can say anything. It enters at low
   confidence, labelled with its source, capped, and never promoted by itself. Recall can show it, and
   the model might be persuaded by it. That risk is reduced, not removed. It is called out in the
@@ -381,7 +381,7 @@ Alice lacks is a real programming language and room to work.
 ### Recommendation (staged, not all at once)
 
 1. **v0.7: Lua 5.4, static, about 1.5 MB.** Built from the pinned tarball with `make posix` (no
-   `dlopen`). It goes in `/alos/lua`. It works today inside the existing skill jail with no warden
+   `dlopen`). It goes in `/alos/lua`. It works today inside the existing skill safe workspace with no conscience
    change, because a skill is "a one-line shell filter", for example
    `DO build sum | lua -e 'local s=0 for n in io.lines() do s=s+tonumber(n) end print(s)'`. This gives
    Alice a real language immediately.
@@ -394,7 +394,7 @@ Alice lacks is a real programming language and room to work.
 3. **v0.8: CPython from a pinned Alpine package, staged on the OS partition (not the initramfs).**
    For skills and tools Alice builds for himself. Cost: about 23 MB on the stick, near zero boot
    time (it is not unpacked at boot), about 30 to 50 MB RAM per running interpreter (estimate).
-4. **Later, optional: tcc**, only for compiling C inside the jail, never in-process with `almem`.
+4. **Later, optional: tcc**, only for compiling C inside her safe workspace, never in-process with `almem`.
 
 Boot and image cost, estimates (not measured on the stick): Lua adds 1.5 MB to a 5 GiB image (nothing
 noticeable). The embedding model adds 35 MB. CPython adds about 23 MB on disk and no boot time.
@@ -416,8 +416,8 @@ noticeable). The embedding model adds 35 MB. CPython adds about 23 MB on disk an
   per sleep capped, parameters bounded to ranges).
 - **Alignment outside what Alice edits.** The directives file, wall hash, limits, kill switch, the `almem`
   binary, the eval fixtures and the sandbox host are in the read-only image (initramfs, and the
-  OS partition mounted read-only). Policy generations live on ALOSDATA, which Alice's jailed skills
-  cannot write directly. The warden writes them after a promote.
+  OS partition mounted read-only). Policy generations live on ALOSDATA, which Alice's safe-workspace skills
+  cannot write directly. Alice's conscience writes them after a promote.
 - **Goodhart warning.** A system that optimises its own score will find ways to raise the score
   without being better. That is why the held-out set, the human yes and the rollback exist. They
   reduce the risk. They do not remove it, and the claim "Alice improves its own memory" stays
@@ -564,7 +564,7 @@ What changes on a larger machine (all estimates, none measured here):
 - Embedder: swap bge-small (384 dims) for a larger one (768 to 1024 dims). Storage per node grows roughly with dimension. The scan over live embeddings is linear, so beyond about 100k to 200k nodes the design says to add an approximate index; that is not built. Quantised int8 vectors are already used to keep the scan cheap.
 - Parameters: the context budget, the size of the recall envelope, the activation cap and the sleep batch size are policy parameters, not constants, so they can be raised with RAM. The calibrated similarity thresholds are per embedder and must be re-measured for a new one (the bench in tests/memory does this).
 - Vision (section 17): on 16 GB the VL model is a second, on-demand model; on a Mac mini with more unified memory it can stay resident, and a stronger VL model replaces the gist step. Metal/GPU offload is a llama.cpp build option; the image build here is CPU only and a Mac build is a separate target.
-- Operating system: the AL-OS image is x86_64 with a static AVX2 llama.cpp. A Mac mini (Apple silicon, arm64) cannot boot that image. The portable unit is the memory file plus the C source, which builds for arm64 macOS or Linux. Whether Alice then runs as a native macOS or arm64 Linux process (and what isolation replaces the initramfs jail) is an open decision for that point, not a v0.7 item.
+- Operating system: the AL-OS image is x86_64 with a static AVX2 llama.cpp. A Mac mini (Apple silicon, arm64) cannot boot that image. The portable unit is the memory file plus the C source, which builds for arm64 macOS or Linux. Whether Alice then runs as a native macOS or arm64 Linux process (and what isolation replaces the initramfs safe workspace) is an open decision for that point, not a v0.7 item.
 - Safety does not scale with hardware: the rule that core rules and alignment sit outside what Alice can edit, the eval gate, the human yes for promotion and rollback all stay on any machine.
 Not tested: anything on a non-Chromebox machine.
 
