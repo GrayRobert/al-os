@@ -70,5 +70,12 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y qemu-system-x86 ovmf dosfstools xz-utils
       - run: sudo chmod a+rw /dev/kvm || true
       - run: xz -d usb-template-serial.img.xz
-      - run: python3 tests/boot/qemu_boot.py --image usb-template-serial.img --firmware ${{ matrix.firmware }} --boot ${{ matrix.boot }} --nic ${{ matrix.nic }} ${{ matrix.scenario }}
+      - name: Boot test
         timeout-minutes: 25
+        run: |
+          if python3 tests/boot/qemu_boot.py --image usb-template-serial.img --firmware ${{ matrix.firmware }} --boot ${{ matrix.boot }} --nic ${{ matrix.nic }} ${{ matrix.scenario }} > boot.out 2>&1; then cat boot.out; else
+            cat boot.out
+            # annotations are readable through the API without a login; the raw log is not
+            echo "::error title=boot test failed::$(tail -n 30 boot.out | tr '\n' '~' | cut -c1-2500)"
+            exit 1
+          fi
