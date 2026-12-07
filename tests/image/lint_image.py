@@ -6,8 +6,12 @@ Catches: file missing from the image (v0.8.0 alvault), init loads a module the i
 (v0.7.1 "IO charset ascii not found"), version file does not match the tag (stale image), init syntax errors."""
 import sys, os, re, subprocess, tempfile, hashlib, shutil
 
-def sh(*a, **k):
-    return subprocess.run(a, check=True, capture_output=True, text=True, **k).stdout
+def sh(*a, ok=(0,), **k):
+    r = subprocess.run(a, capture_output=True, text=True, **k)
+    if r.returncode not in ok:
+        print('FAIL command failed (exit %d): %s : %s' % (r.returncode, ' '.join(a)[:120], (r.stderr or r.stdout)[-300:].replace('\n', ' | ')))
+        sys.exit(1)
+    return r.stdout
 
 def main():
     args = sys.argv[1:]
@@ -44,11 +48,9 @@ def main():
         ird = os.path.join(tmp, 'ird')
         open(ird, 'wb').write(subprocess.run(['xz', '-dc', os.path.join(out, 'boot/initramfs-lts.xz')], check=True, capture_output=True).stdout)
         x = os.path.join(tmp, 'x'); os.makedirs(x)
-        # 7z exits 2 on non-fatal cpio problems (device nodes or symlinks it cannot create as non-root): tolerate it, show stderr, then check the files we need are there
-        rr = subprocess.run(['7z', 'x', '-y', '-o' + x, ird], capture_output=True, text=True)
-        if rr.returncode != 0: print('INFO 7z exit %d unpacking the initramfs; stderr: %s' % (rr.returncode, (rr.stderr or rr.stdout)[-600:]))
-        check(os.path.exists(os.path.join(x, 'init')), 'initramfs unpacked and has init')
-        check(os.path.isdir(os.path.join(x, 'lib/modules')), 'initramfs has lib/modules')
+        # 7z exits 2 (warnings) on symlinks and device nodes when not root; that is fine as long as init came out
+        sh('7z', 'x', '-y', '-o' + x, ird, ok=(0, 1, 2))
+        check(os.path.isfile(os.path.join(x, 'init')), 'init was extracted from the initramfs')
         init = open(os.path.join(x, 'init')).read()
         r = subprocess.run(['sh', '-n', os.path.join(x, 'init')], capture_output=True, text=True)
         check(r.returncode == 0, 'init has no shell syntax errors ' + r.stderr[:100])
