@@ -65,7 +65,7 @@ SCENARIOS = {
                    ('send', '!skills\n'), ('expect', r'hw:\s+cat\s+/proc/cpuinfo', 30),
                    ('send', '!log\n'), ('expect', r'promote:\s+generation\s+1\s+is\s+live', 30),
                    ('send', '!hwreport\n'), ('expect', r'cpu\s+:\s+\S+', 30), ('expect', r'boot mode: (UEFI|BIOS)', 30),
-                   ('send', '!selftest\n'), ('expect', r'PASS language core file', 30), ('expect', r'PASS memory disk is writable', 30), ('expect', r'PASS the jail runs a skill', 30),
+                   ('send', '!selftest\n'), ('expect', r'PASS language core file', 30), ('expect', r'PASS memory disk is writable', 30), ('expect', r'PASS my safe workspace runs a skill', 30),
                    ('send', '!net off\n'), ('expect', r'network\s+switched\s+off', 30)],
     # vault round trip is covered inside the guest by the init's own functions once a net stub exists (see DESIGN-HARDWARE.md 6.4)
 }
