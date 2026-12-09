@@ -230,7 +230,7 @@ runsafe() {   # $1 = skill file, $2 = input. Output in JOUT. Runs as an unprivil
   if [ "$DEV" = 0 ]; then
     JOUT=$(printf '%s\n' "$2" | env -i PATH=$SAFEPATH /usr/bin/timeout $RUN_SECS /bin/su -s /bin/sh nobody -c "ulimit -t 3; ulimit -f 16; ulimit -u 30; exec /bin/sh $1" 2>&1 | head -c 600)
   elif [ "$MAC" = 1 ]; then   # macOS: the skill runs inside a sandbox profile (no network, no reading your files, writes only to scratch)
-    JOUT=$(printf '%s\n' "$2" | timeout $RUN_SECS env -i PATH=$SAFEPATH ${AL_SANDBOX:-/usr/bin/sandbox-exec} -f "$AL_SBPROFILE" /bin/sh -c "ulimit -t 3; ulimit -f 16; exec /bin/sh $1" 2>&1 | head -c 600)
+    JOUT=$(cd "$ALT/skill" 2>/dev/null; printf '%s\n' "$2" | timeout $RUN_SECS env -i PATH=$SAFEPATH ${AL_SANDBOX:-/usr/bin/sandbox-exec} -f "$AL_SBPROFILE" /bin/sh -c "ulimit -t 3; ulimit -f 16; exec /bin/sh $1" 2>&1 | head -c 600)
   else
     JOUT=$(printf '%s\n' "$2" | env -i PATH=$SAFEPATH timeout $RUN_SECS /bin/sh "$1" 2>&1 | head -c 600)
   fi
