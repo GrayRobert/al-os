@@ -91,7 +91,7 @@ static void embed_init(void) {
 /* embed n texts; returns malloc'd n*DIM floats (DIM learned from the first external call) or NULL if it failed */
 static float *embed_many(int n, char **texts) {
   if (!EXTERNAL) { float *r = malloc(sizeof(float) * 256 * (n ? n : 1)); for (int i = 0; i < n; i++) hash_embed(texts[i], r + 256 * i); return r; }
-  char in[] = "/tmp/almem-eXXXXXX", out[] = "/tmp/almem-oXXXXXX"; int fi = mkstemp(in), fo = mkstemp(out); if (fi < 0 || fo < 0) return NULL; close(fo);
+  char in[400], out[400]; { const char *td = getenv("TMPDIR"); if (!td || !*td || strlen(td) > 300) td = "/tmp"; snprintf(in, sizeof in, "%s/almem-eXXXXXX", td); snprintf(out, sizeof out, "%s/almem-oXXXXXX", td); } int fi = mkstemp(in), fo = mkstemp(out); if (fi < 0 || fo < 0) return NULL; close(fo);
   FILE *f = fdopen(fi, "w"); for (int i = 0; i < n; i++) { for (const char *p = texts[i]; *p; p++) fputc(*p == '\n' ? ' ' : *p, f); fputc('\n', f); } fclose(f);
   char *cmd = NULL; if (asprintf(&cmd, "%s < %s > %s", getenv("ALMEM_EMBED_CMD"), in, out) < 0) return NULL; int rc = system(cmd); free(cmd);
   float *r = NULL; FILE *g = fopen(out, "r");
@@ -410,7 +410,7 @@ static void rule_extract(const char *text, long ep, long src, const char *tier) 
     else if (!regexec(&r2, t, 4, m, 0)) { char pr[100], ob[300]; snprintf(pr, sizeof pr, "%.*s", (int)(m[1].rm_eo - m[1].rm_so), t + m[1].rm_so); snprintf(ob, sizeof ob, "%s", t + m[2].rm_so); add_fact("the user", pr, ob, ep, src, tier, "rules-v1", .9); }
     else if (!regexec(&r3, t, 6, m, 0)) { char su[100], pr[100], ob[300]; snprintf(su, sizeof su, "%.*s", (int)(m[1].rm_eo - m[1].rm_so), t + m[1].rm_so); snprintf(pr, sizeof pr, "%.*s", (int)(m[3].rm_eo - m[3].rm_so), t + m[3].rm_so); snprintf(ob, sizeof ob, "%s", t + m[4].rm_so); add_fact(su, pr, ob, ep, src, tier, "rules-v1", .8); } } }
 static void llm_extract(const char *text, long ep, long src, const char *tier) {
-  const char *cmd = getenv("ALMEM_EXTRACT_CMD"); if (!cmd || !*cmd) return; char in[] = "/tmp/almem-xXXXXXX"; int fd = mkstemp(in); if (fd < 0) return; FILE *f = fdopen(fd, "w"); fputs(text, f); fclose(f);
+  const char *cmd = getenv("ALMEM_EXTRACT_CMD"); if (!cmd || !*cmd) return; char in[400]; { const char *td = getenv("TMPDIR"); if (!td || !*td || strlen(td) > 300) td = "/tmp"; snprintf(in, sizeof in, "%s/almem-xXXXXXX", td); } int fd = mkstemp(in); if (fd < 0) return; FILE *f = fdopen(fd, "w"); fputs(text, f); fclose(f);
   char *full = NULL; if (asprintf(&full, "%s < %s", cmd, in) < 0) return; FILE *p = popen(full, "r"); free(full); if (!p) { unlink(in); return; }
   char ln[700]; int n = 0; while (fgets(ln, sizeof ln, p) && n < 8) { char *a = ln, *b1 = strchr(a, '|'); if (!b1) continue; *b1++ = 0; char *c1 = strchr(b1, '|'); if (!c1) continue; *c1++ = 0; if (strchr(c1, '|')) continue; /* strict: exactly 3 fields */
     char *s = trim(a), *pr = trim(b1), *o = trim(c1); if (strlen(s) < 2 || strlen(pr) < 2 || strlen(o) < 1) continue; add_fact(s, pr, o, ep, src, tier, getenv("ALMEM_EXTRACT_ID") ? getenv("ALMEM_EXTRACT_ID") : "llm-v1", .6); n++; }
