@@ -9,7 +9,7 @@ echo "== pack"; sh mac/pack.sh "$P" --version v0.0-ci
 echo "== real arm64 programs"
 file "$P"/mac/bin/* | cut -c1-120
 "$P/mac/bin/almem" --help >/dev/null 2>&1 || "$P/mac/bin/almem" stats >/dev/null 2>&1 || true
-echo "hello world" | ALOS_EMBED_BIN="$P/mac/bin/llama-embedding" ALOS_EMBED_MODEL="$P/mac/embed.gguf" sh "$P/mac/alos-embed" | awk '{print "embedding floats: " NF; if (NF != 384) exit 1}'
+echo "hello world" | ALOS_EMBED_BIN="$P/mac/bin/llama-embedding" ALOS_EMBED_MODEL="$P/mac/embed.gguf" sh "$P/mac/alos-embed" | head -n 1 | awk '{print "embedding floats: " NF; if (NF != 384) exit 1}'   # alos-embed ends with one blank line by design
 echo "== shims"
 PATH="$P/mac/shim:$PATH"; export PATH
 timeout 1 sleep 3 && { echo "timeout shim did not stop sleep"; exit 1; } || [ $? = 124 ] || { echo "wrong exit code"; exit 1; }
