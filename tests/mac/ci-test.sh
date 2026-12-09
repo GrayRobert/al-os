@@ -3,7 +3,7 @@
 # and plays the terminal-mode acceptance scenario through the real launcher (checksums, scratch folder, sandbox, loop).
 # Needs: build/mem/*, build/mac/* (real arm64 builds), python3. Usage: sh tests/mac/ci-test.sh
 set -eu
-cd "$(dirname "$0")/../.."
+cd "$(dirname "$0")/../.."; REPO=$(pwd)
 STICK=$(mktemp -d /tmp/fakestick.XXXXXX); P=$STICK/ALOSDATA
 echo "== pack"; sh mac/pack.sh "$P" --version v0.0-ci
 echo "== real arm64 programs"
@@ -15,11 +15,13 @@ PATH="$P/mac/shim:$PATH"; export PATH
 timeout 1 sleep 3 && { echo "timeout shim did not stop sleep"; exit 1; } || [ $? = 124 ] || { echo "wrong exit code"; exit 1; }
 [ "$(nproc)" -ge 1 ]; echo abc | sha256sum | cut -c1-8; printf 'a\nb\n' | tac | head -n 1
 echo "== sandbox profile"
-W=$(mktemp -d /tmp/sbw.XXXXXX); mkdir -p "$W/tmp/skill"; sed "s#@WORK@#$W#g" mac/sandbox.sb.in > "$W/sb.sb"
+W=$(mktemp -d /tmp/sbw.XXXXXX); W=$(cd "$W" && pwd -P); mkdir -p "$W/tmp/skill"; cd "$W/tmp/skill";   # /tmp is a symlink to /private/tmp: the profile needs the real path, and the shell must not start in a folder it cannot read
+ sed "s#@WORK@#$W#g" mac/sandbox.sb.in > "$W/sb.sb"
 echo 'ls $HOME 2>&1 | head -n 1' > "$W/t1.sh"; sandbox-exec -f "$W/sb.sb" /bin/sh "$W/t1.sh" | tee "$W/o1"; grep -qi "not permitted" "$W/o1"
 echo 'echo x > '"$W"'/tmp/skill/ok && echo wrote' > "$W/t2.sh"; [ "$(sandbox-exec -f "$W/sb.sb" /bin/sh "$W/t2.sh")" = wrote ]
 echo 'echo x > '"$W"'/nope 2>&1; echo rc=$?' > "$W/t3.sh"; sandbox-exec -f "$W/sb.sb" /bin/sh "$W/t3.sh" | tee "$W/o3"; grep -q "rc=1" "$W/o3"
 echo 'curl -s -m 5 https://example.com >/dev/null 2>&1; echo rc=$?' > "$W/t4.sh"; sandbox-exec -f "$W/sb.sb" /bin/sh "$W/t4.sh" | tee "$W/o4"; ! grep -q "rc=0" "$W/o4"
+cd "$REPO"
 echo "== launcher with the stand-in core"
 cp tests/gate/stub_llama_acceptance.sh "$P/mac/bin/llama-completion"; chmod +x "$P/mac/bin/llama-completion"
 echo dummy > "$P/mac/model/brain-00001-of-00002.gguf"
