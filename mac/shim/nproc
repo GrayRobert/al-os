@@ -1,0 +1,3 @@
+#!/bin/sh
+# threads for the model: the fast cores on Apple Silicon, all cores otherwise
+sysctl -n hw.perflevel0.logicalcpu 2>/dev/null || sysctl -n hw.ncpu
