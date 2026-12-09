@@ -1,0 +1,9 @@
+(version 1)
+;; Alice's skills run inside this. Written fresh at every launch by "alice" (the paths are filled in).
+;; They cannot use the network, cannot read your files or the stick, and can only write to Alice's scratch folder.
+(allow default)
+(deny network*)
+(deny file-read* (subpath "/Users") (subpath "/Volumes") (subpath "/private/var/root"))
+(deny file-write*)
+(allow file-write* (subpath "@WORK@/tmp/skill") (literal "/dev/null") (literal "/dev/dtracehelper") (regex #"^/dev/tty"))
+;; the skill's own files live under @WORK@, which is outside /Users and /Volumes, so they stay readable
