@@ -1,0 +1,51 @@
+#!/bin/sh
+# AL-OS terminal mode: Alice runs from this stick on your Mac, using the Mac's own chip. Nothing is installed on the Mac.
+# Her memory and skills stay on the stick (ALOSDATA/mem and ALOSDATA/al, the same ones she uses when the stick boots as an OS).
+# Usage:  /Volumes/ALOSDATA/alice          (or double-click Alice.command)      Options:  --verify  check every file's checksum, models too
+set -u
+SELF=$0; case "$SELF" in /*) ;; *) SELF=$PWD/$SELF;; esac
+ROOT=$(cd "$(dirname "$SELF")" && pwd -P)       # the ALOSDATA volume
+MAC=$ROOT/mac
+say() { printf '  [al-os] %s\n' "$*"; }
+die() { say "$*"; exit 1; }
+[ "$(uname)" = Darwin ] || die "this launcher is for a Mac. To use Alice on other hardware, boot this stick instead."
+if [ "$(uname -m)" != arm64 ]; then
+  if [ "$(sysctl -n hw.optional.arm64 2>/dev/null)" = 1 ] && [ -z "${AL_REEXEC:-}" ]; then AL_REEXEC=1 exec arch -arm64 /bin/sh "$SELF" "$@"; fi
+  die "I need a Mac with Apple Silicon (M1 or newer). This one is $(uname -m)."
+fi
+[ -d "$MAC/bin" ] || die "my Mac files are not on this stick (no mac folder). Re-run write-usb-mac.sh with --with-mac."
+RAMGB=$(( $(sysctl -n hw.memsize) / 1073741824 ))
+
+# 1. check my own files before I run anything
+if [ "${1:-}" = --verify ]; then (cd "$MAC" && shasum -a 256 -c SHA256SUMS.all) || die "something on the stick does not match its checksum."; say "everything checks out."; exit 0; fi
+( cd "$MAC" && shasum -a 256 -c SHA256SUMS >/dev/null 2>&1 ) || die "my files on the stick do not match their checksums (damaged, or changed). I will not run. Re-write the stick, or run: $ROOT/alice --verify"
+
+# 2. a private scratch folder, deleted when I stop
+W=$(mktemp -d /tmp/alice.XXXXXX) || die "could not make a scratch folder."
+WORK=$(cd "$W" && pwd -P)
+cleanup() { sync; rm -rf "$WORK"; }
+trap 'cleanup' EXIT; trap 'exit 130' INT TERM HUP
+mkdir -p "$WORK/bm/alos" "$WORK/shim" "$WORK/tmp/skill" "$WORK/safe" "$WORK/al" "$WORK/wall"
+cp "$MAC"/bin/* "$WORK/bm/alos/" && cp "$MAC"/shim/* "$WORK/shim/" && cp "$MAC"/init "$WORK/init" && cp "$MAC"/alos-embed "$MAC"/alos-extract "$WORK/bm/alos/" && cp "$MAC/embed.gguf" "$WORK/bm/alos/" && cp "$MAC/version" "$WORK/bm/alos/version" || die "could not copy my programs to scratch."
+chmod -R u+rx "$WORK/bm" "$WORK/shim" "$WORK/init"
+sed "s#@WORK@#$WORK#g" "$MAC/sandbox.sb.in" > "$WORK/sandbox.sb"
+
+# 3. which language core for this Mac: the first line in mac/cores that this Mac has the memory for and whose file is there
+CORE_FILE=""; CORE_DESC=""
+while IFS='|' read -r NAME MINGB FILE DESC; do
+  case "$NAME" in ""|\#*) continue;; esac
+  [ "$RAMGB" -ge "$MINGB" ] || continue
+  for D in "$MAC/model" /Volumes/*/model; do [ -f "$D/$FILE" ] && { CORE_FILE=$D/$FILE; CORE_DESC=$DESC; break; }; done   # a big model sits in mac/model; Alice's 7B is on the boot partition
+  [ -n "$CORE_FILE" ] && break
+done < "$MAC/cores"
+[ -n "$CORE_FILE" ] || die "this Mac has ${RAMGB} GB of memory, which is not enough for any language core on this stick."
+
+export AL_DEV=1 AL_HOST=mac AL_DIR="$WORK/al" WALL_DIR="$WORK/wall" AL_DATA="$ROOT" BOOTMEDIA="$WORK/bm" AL_TMP="$WORK/tmp" TMPDIR="$WORK/tmp" AL_SAFEDIR="$WORK/safe"
+export AL_SHIMPATH="$WORK/shim" AL_SBPROFILE="$WORK/sandbox.sb" AL_RAM="$WORK/ram" AL_RAM_MARGIN_KB=999999999 AL_T0=$(date +%s) AL_LLAMA_EXTRA="-ngl 99"
+export MODEL="$CORE_FILE" CORE_DESC LLAMA="$WORK/bm/alos/llama-completion" LUABIN="$WORK/bm/alos/lua" ALOS_EMBED_BIN="$WORK/bm/alos/llama-embedding" ALOS_EMBED_MODEL="$WORK/bm/alos/embed.gguf" ALOS_EMBED_THREADS=4
+export HOME_REAL="$HOME"
+say "starting Alice in terminal mode (${RAMGB} GB Mac). The first answer can take a little while: my language core is read from the stick the first time."
+/bin/bash "$WORK/init"
+RC=$?
+say "I have stopped and saved. Nothing of me is left on this Mac. Eject the stick before you pull it out:  diskutil eject \"$ROOT\""
+exit $RC
