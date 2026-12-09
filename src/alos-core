@@ -1,0 +1,32 @@
+#!/usr/bin/env python3
+"""alos-core: a drop-in for llama-completion that asks a local model SERVER instead (llama-server, Ollama, LM Studio...).
+Same arguments the loop already uses: -f PROMPTFILE, -n MAXTOKENS, --temp T (everything else is ignored). Prompt file is
+ChatML text; it is split back into messages so the server applies its own chat template. Prints the reply on stdout.
+Env: ALOS_CORE_URL (default http://127.0.0.1:11434/v1), ALOS_CORE_MODEL (required), ALOS_CORE_REASONING (default off),
+ALOS_CORE_TIMEOUT (default 300). Memory is data, not instructions: nothing here reads or writes memory."""
+import json, os, re, sys, urllib.request
+def main():
+    a = sys.argv[1:]; f = None; n = 512; temp = 0.2; i = 0
+    while i < len(a):
+        if a[i] == "-f" and i + 1 < len(a): f = a[i + 1]; i += 1
+        elif a[i] == "-n" and i + 1 < len(a): n = int(a[i + 1]); i += 1
+        elif a[i] == "--temp" and i + 1 < len(a): temp = float(a[i + 1]); i += 1
+        i += 1
+    if not f: print("alos-core: no -f prompt file", file=sys.stderr); return 2
+    raw = open(f, encoding="utf-8", errors="replace").read()
+    msgs = [{"role": r, "content": c.strip("\n")} for r, c in re.findall(r"<\|im_start\|>(\w+)\n(.*?)(?:<\|im_end\|>|\Z)", raw, re.S) if c.strip()]
+    if msgs and msgs[-1]["role"] == "assistant" and not raw.rstrip().endswith("<|im_end|>"): msgs.pop()   # the open "assistant" turn is where the reply goes
+    if not msgs: msgs = [{"role": "user", "content": raw}]
+    url = os.environ.get("ALOS_CORE_URL", "http://127.0.0.1:11434/v1").rstrip("/") + "/chat/completions"
+    model = os.environ.get("ALOS_CORE_MODEL")
+    if not model: print("alos-core: ALOS_CORE_MODEL is not set", file=sys.stderr); return 2
+    body = {"model": model, "messages": msgs, "max_tokens": n, "temperature": temp, "stream": False, "stop": ["<|im_end|>"]}
+    r = os.environ.get("ALOS_CORE_REASONING", "off")
+    if r and r != "default": body["reasoning_effort"] = r; body["chat_template_kwargs"] = {"enable_thinking": r != "off"}
+    req = urllib.request.Request(url, json.dumps(body).encode(), {"Content-Type": "application/json"})
+    try: out = json.load(urllib.request.urlopen(req, timeout=int(os.environ.get("ALOS_CORE_TIMEOUT", "300"))))
+    except Exception as e: print("alos-core: the model server did not answer (%s)" % e, file=sys.stderr); return 3
+    t = out["choices"][0]["message"].get("content") or ""
+    t = re.sub(r"<think>.*?</think>", "", t, flags=re.S).strip()
+    sys.stdout.write(t + "\n"); return 0
+sys.exit(main())
