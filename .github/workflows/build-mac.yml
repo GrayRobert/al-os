@@ -1,0 +1,28 @@
+name: build-mac
+# Builds AL-OS terminal mode for Apple Silicon on a macOS runner and tests it there: arm64 builds, the embedder, the shims, the sandbox
+# profile, and the whole launcher + conversation loop with the scripted stand-in model. It cannot test Metal speed or a real stick.
+on:
+  workflow_dispatch:
+  push:
+    branches: [ 'mac-*' ]
+    tags: [ 'v*' ]
+jobs:
+  mac:
+    runs-on: macos-14
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: tools
+        run: brew list cmake >/dev/null 2>&1 || brew install cmake; uname -m; sw_vers; sysctl -n hw.memsize
+      - name: memory pieces (almem, Lua, embedder)
+        run: sh build-mem.sh
+      - name: llama.cpp (Metal)
+        run: sh build-llama-mac.sh
+      - name: pack and test
+        run: sh tests/mac/ci-test.sh
+      - name: pack for release
+        run: sh mac/pack.sh build/alice-mac --version "${GITHUB_REF_NAME}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: alice-mac
+          path: build/alice-mac.tar.gz
