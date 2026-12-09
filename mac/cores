@@ -1,0 +1,2 @@
+# language cores for the Mac, best first: name|minimum memory in GB|model file (in mac/model)|what I call it
+brain|8|brain-00001-of-00002.gguf|Qwen2.5-Coder-7B-Instruct (4-bit)
