@@ -68,6 +68,14 @@ SCENARIOS = {
                    ('send', '!hwreport\n'), ('expect', r'cpu\s+:\s+\S+', 30), ('expect', r'boot mode: (UEFI|BIOS)', 30),
                    ('send', '!selftest\n'), ('expect', r'PASS language core file', 30), ('expect', r'PASS memory disk is writable', 30), ('expect', r'PASS my safe workspace runs a skill', 30),
                    ('send', '!net off\n'), ('expect', r'I\s+switched\s+my\s+network\s+off', 30)],
+    # terminal mode on a Mac (CI macOS runner, the scripted stand-in model): the same conversation, the Mac's own hardware report, the sandbox self-check
+    'acceptance-mac': [('expect', r'terminal\s+mode', 120), ('expect', GREETING, 300), ('send', 'Please tell me about your underlying hardware\n'),
+                   ('expect', r'Would\s+you\s+like\s+me\s+to\s+up-skill', 120), ('send', 'yes\n'),
+                   ('expect', r'acquiring\s+new\s+skill', 60), ('expect', r'I\s+now\s+have\s+a\s+new\s+skill\s+for\s+checking', 120),
+                   ('send', '!log\n'), ('expect', r'I\s+wrote\s+a\s+skill\s+called\s+.hw.', 30), ('expect', r'I\s+tested\s+.hw.\s+and\s+it\s+passed', 30), ('expect', r'I\s+made\s+generation\s+1\s+live', 30),
+                   ('send', '!hwreport\n'), ('expect', r'cpu\s+:\s+\S+', 30), ('expect', r'memory:\s+\d+\s+MB', 30),
+                   ('send', '!selftest\n'), ('expect', r'PASS language core file', 30), ('expect', r'PASS memory disk is writable', 30), ('expect', r'PASS the sandbox stops a skill reading your home folder', 30), ('expect', r'PASS my safe workspace runs a skill', 30),
+                   ('send', '!net off\n'), ('expect', r'I\s+switched\s+my\s+network\s+off', 30)],
     # vault round trip is covered inside the guest by the init's own functions once a net stub exists (see DESIGN-HARDWARE.md 6.4)
 }
 
