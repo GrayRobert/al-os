@@ -390,8 +390,9 @@ static void add_fact(const char *subj, const char *pred, const char *obj, long e
     else { sx("UPDATE fact SET status='disputed' WHERE node_id IN (%ld,%d)", rids[i], fn); sum_disputed++; } } }
 static void rule_extract(const char *text, long ep, long src, const char *tier) {
   /* level-0 extraction: a few first-person and "Name is/lives in" patterns, no model */
-  char b[MAXTXT + 2]; snprintf(b, sizeof b, "%s", text); char *save = 0; static regex_t r1, r2, r3; static int init = 0;
-  if (!init) { regcomp(&r1, "^my ([a-z]+( [a-z]+)?) (is|are|was) (called |named )?(.+)$", REG_EXTENDED | REG_ICASE); regcomp(&r2, "^i (live in|work at|work for|like|love|hate|prefer|am from|was born in|drive|use|own) (.+)$", REG_EXTENDED | REG_ICASE);
+  char b[MAXTXT + 2]; snprintf(b, sizeof b, "%s", text); char *save = 0; static regex_t r1, r2, r3, r4; static int init = 0;
+  if (!init) { regcomp(&r1, "^my ([a-z']+( [a-z']+)?) (is|are|was) (called |named )?(.+)$", REG_EXTENDED | REG_ICASE); regcomp(&r2, "^i (live in|work at|work for|like|love|hate|prefer|am from|was born in|drive|use|own) (.+)$", REG_EXTENDED | REG_ICASE);
+    regcomp(&r4, "^i have (a|an|two|three|four|five|[0-9]+) ([a-z]+) (called|named) (.+)$", REG_EXTENDED | REG_ICASE);
     regcomp(&r3, "^([A-Z][A-Za-z]+( [A-Z][A-Za-z]+)?) (is|lives in|works at|likes|has|opens at|closes at) (.+)$", REG_EXTENDED); init = 1; }
   /* protect full stops that do not end a sentence ("Co. Dublin", "Dr. Smith", "3.5"), and split joined statements ("... and that my kids ...") */
   { static const char *ABBR[] = {"co", "dr", "mr", "mrs", "ms", "st", "mt", "no", "etc", "vs", "jr", "sr", "prof", "ave", "rd", 0};
@@ -405,6 +406,7 @@ static void rule_extract(const char *text, long ep, long src, const char *tier) 
     { static const char *PRE[] = {"please remember that ", "remember that ", "remember, ", "remember ", "actually, ", "actually ", "no, ", "no ", "well, ", "also, ", "also ", "and ", "so ", "fyi ", "just so you know, ", "just so you know ", 0}; int again = 1; while (again) { again = 0; for (const char **pp = PRE; *pp; pp++) { size_t l = strlen(*pp); if (!strncasecmp(t, *pp, l)) { memmove(t, t + l, strlen(t + l) + 1); again = 1; } } }
       static const char *SUF[] = {" now", " these days", " anymore", " at the moment", " currently", 0}; for (const char **ss = SUF; *ss; ss++) { size_t l = strlen(*ss), tl = strlen(t); if (tl > l && !strcasecmp(t + tl - l, *ss)) t[tl - l] = 0; } }
     if (!regexec(&r1, t, 6, m, 0)) { char pr[100], ob[300]; snprintf(pr, sizeof pr, "%.*s", (int)(m[1].rm_eo - m[1].rm_so), t + m[1].rm_so); snprintf(ob, sizeof ob, "%s", t + m[5].rm_so); add_fact("the user", pr, ob, ep, src, tier, "rules-v1", .9); }
+    else if (!regexec(&r4, t, 5, m, 0)) { char pr[100], ob[300]; snprintf(pr, sizeof pr, "%.*s", (int)(m[2].rm_eo - m[2].rm_so), t + m[2].rm_so); snprintf(ob, sizeof ob, "%s", t + m[4].rm_so); add_fact("the user", pr, ob, ep, src, tier, "rules-v1", .9); }
     else if (!regexec(&r2, t, 4, m, 0)) { char pr[100], ob[300]; snprintf(pr, sizeof pr, "%.*s", (int)(m[1].rm_eo - m[1].rm_so), t + m[1].rm_so); snprintf(ob, sizeof ob, "%s", t + m[2].rm_so); add_fact("the user", pr, ob, ep, src, tier, "rules-v1", .9); }
     else if (!regexec(&r3, t, 6, m, 0)) { char su[100], pr[100], ob[300]; snprintf(su, sizeof su, "%.*s", (int)(m[1].rm_eo - m[1].rm_so), t + m[1].rm_so); snprintf(pr, sizeof pr, "%.*s", (int)(m[3].rm_eo - m[3].rm_so), t + m[3].rm_so); snprintf(ob, sizeof ob, "%s", t + m[4].rm_so); add_fact(su, pr, ob, ep, src, tier, "rules-v1", .8); } } }
 static void llm_extract(const char *text, long ep, long src, const char *tier) {
