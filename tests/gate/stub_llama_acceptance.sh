@@ -1,7 +1,8 @@
 #!/bin/sh
 # scripted stand-in for llama-completion: plays the hardware acceptance flow. Pipeline test only. The "data" is whatever the
 # skill prints on the host; the second scenario (RAM speed) uses a fixed value because the test machine has no real answer.
-f=""; while [ $# -gt 0 ]; do [ "$1" = -f ] && f=$2; shift; done
+f=""; N1=0; while [ $# -gt 0 ]; do [ "$1" = -f ] && f=$2; [ "$1" = -n ] && [ "$2" = 1 ] && N1=1; shift; done
+[ $N1 = 1 ] && exit 0   # warm-up run at boot: no answer, does not advance the script
 grep -q "You are Alice, the language model" "$f" || { echo "[]"; exit 0; }
 last=$(awk 'BEGIN{RS="<\\|im_start\\|>user\n"} NR>1 && $0 !~ /^TOOL RESULT/ {l=$0} END{print l}' "$f")
 case "$last" in
