@@ -1,7 +1,7 @@
 #!/bin/sh
-# Builds Al's static AVX2/FMA llama.cpp binary (llama-completion) from a PINNED commit.
+# Builds Alice's static AVX2/FMA llama.cpp binary (llama-completion) from a PINNED commit.
 # Normally called by build.sh. Needs: git, cmake, gcc, g++, make, strip.
-# Usage: sh build-llama.sh [OUT_FILE]    (default OUT_FILE: build/llama-completion)
+# Usage: sh build-llama.sh [OUT_FILE [EMBED_OUT_FILE]]   (defaults: build/llama-completion, build/llama-embedding)
 # Takes ~10 min on 2 cores, ~1 GB RAM is enough. Output is ~13 MB stripped.
 set -eu
 cd "$(dirname "$0")"
@@ -19,7 +19,9 @@ fi
 cmake -S "$SRC" -B "$SRC/build" -DBUILD_SHARED_LIBS=OFF -DGGML_NATIVE=OFF -DGGML_AVX2=ON -DGGML_FMA=ON -DGGML_F16C=ON \
   -DGGML_AVX512=OFF -DGGML_OPENMP=OFF -DLLAMA_CURL=OFF -DLLAMA_OPENSSL=OFF -DCMAKE_BUILD_TYPE=Release \
   -DCMAKE_EXE_LINKER_FLAGS=-static -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_SERVER=OFF -DLLAMA_BUILD_EXAMPLES=ON
-cmake --build "$SRC/build" --target llama-completion -j"${JOBS:-$(nproc)}"
+cmake --build "$SRC/build" --target llama-completion llama-embedding -j"${JOBS:-$(nproc)}"
 cp "$SRC/build/bin/llama-completion" "$OUT"
 strip "$OUT"
+OUT_EMB=${2:-build/llama-embedding}
+cp "$SRC/build/bin/llama-embedding" "$OUT_EMB"; strip "$OUT_EMB"   # v0.7: the memory embedder
 echo "llama-completion built: $OUT ($(wc -c < "$OUT") bytes)"

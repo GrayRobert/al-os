@@ -1,0 +1,21 @@
+name: boot-test
+# PROTOTYPE, manual trigger only. The lint step is tested locally; the QEMU steps have never been run (no QEMU where this was written).
+on:
+  workflow_dispatch:
+    inputs:
+      image_url:
+        description: "URL of a usb-template.img.xz to lint (a release asset)"
+        required: true
+      version:
+        description: "expected version, e.g. v0.8.1"
+        required: true
+jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y p7zip-full xz-utils
+      - name: Download and lint the image
+        run: |
+          curl -sSL -o img.xz "${{ inputs.image_url }}"
+          python3 tests/image/lint_image.py img.xz --version "${{ inputs.version }}"
