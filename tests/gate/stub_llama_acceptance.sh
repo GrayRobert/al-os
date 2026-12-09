@@ -4,7 +4,7 @@
 f=""; N1=0; while [ $# -gt 0 ]; do [ "$1" = -f ] && f=$2; [ "$1" = -n ] && [ "$2" = 1 ] && N1=1; shift; done
 [ $N1 = 1 ] && exit 0   # warm-up run at boot: no answer, does not advance the script
 grep -q "You are Alice, the language model" "$f" || { echo "[]"; exit 0; }
-last=$(awk 'BEGIN{RS="<\\|im_start\\|>user\n"} NR>1 && $0 !~ /^TOOL RESULT/ {l=$0} END{print l}' "$f")
+last=$(awk '/^<\|im_start\|>/{role=$0; buf=""; inmsg=1; sub(/^<\|im_start\|>[a-z]*/, "", $0); if ($0 != "") buf=$0 "\n"; next} {buf = buf $0 "\n"} /<\|im_end\|>/{ if (role ~ /user/ && buf !~ /^TOOL RESULT/) l=buf }  END{printf "%s", l}' "$f")
 case "$last" in
   *[Ss]peed*)
     n=$(cat /tmp/stub-n2 2>/dev/null || echo 0); n=$((n+1)); echo $n > /tmp/stub-n2
@@ -21,8 +21,8 @@ esac
 n=$(cat /tmp/stub-n 2>/dev/null || echo 0); n=$((n+1)); echo $n > /tmp/stub-n
 case $n in
 1) echo "I do not know how to check my hardware yet. I will teach myself and come back."; echo "DO fork";;
-2) echo "DO build hw | cat /proc/cpuinfo /proc/meminfo | grep -m2 -e 'model name' -e MemTotal";;
-3) echo "DO test hw | x => ~model name";;
+2) echo "DO build hw | ${STUB_HW:-cat /proc/cpuinfo /proc/meminfo | grep -m2 -e 'model name' -e MemTotal}";;
+3) echo "DO test hw | x => ~${STUB_HWEXP:-model name}";;
 4) echo "DO promote";;
 5) echo "DO use hw | x";;
 6) echo "I now have a new skill for checking my underlying hardware. This computer has the CPU and memory listed above.";;
