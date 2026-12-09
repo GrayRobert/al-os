@@ -94,4 +94,9 @@ b2 = run(db, "recall", "--cue", "bike").stdout; check("recall does not depend on
 d, db = fresh(); run(db, "session"); obs(db, "user", "Remember that i live in Newcastle, Co. Dublin and that my kids names are Lucas, Lauren and Rhys"); obs(db, "user", "My car is 3.5 tonnes. Dr. Smith is my GP."); run(db, "sleep")
 labs = [r[0] for r in sql(db, "SELECT n.label FROM fact f JOIN node n ON n.id=f.node_id")]
 check("abbreviation Co. does not end the sentence", "You live in Newcastle, Co. Dublin" in labs, labs); check("joined statement 'and that my kids ...' is split into its own fact", any("kids names are Lucas, Lauren and Rhys" in l for l in labs), labs); check("decimal point is not a sentence end", "Your car is 3.5 tonnes" in labs, labs)
+# level-0 phrasing: "I have a dog called Willow", "my dog's name is Willow"
+for phrase in ["I have a dog called Willow.", "My dog's name is Willow."]:
+    d, db = fresh(); run(db, "session"); obs(db, "user", phrase); run(db, "sleep")
+    check("level-0 fact from: " + phrase, len(sql(db, "SELECT 1 FROM fact")) >= 1)
+
 print(f"\n{passed} passed, {len(fails)} failed"); sys.exit(1 if fails else 0)
