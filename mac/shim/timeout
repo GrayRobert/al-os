@@ -1,0 +1,10 @@
+#!/bin/sh
+# GNU-style "timeout SECONDS COMMAND..." for macOS (which has none). Exit 124 when it had to stop the command.
+S=$1; shift
+exec /usr/bin/perl -e '
+  my $s = shift; my $pid = fork(); defined $pid or exit 125;
+  if (!$pid) { exec @ARGV or exit 127 }
+  my $hit = 0; $SIG{ALRM} = sub { $hit = 1; kill "TERM", $pid; };
+  alarm int($s + 0.999); waitpid($pid, 0); alarm 0;
+  my $st = $?; if ($hit) { select(undef, undef, undef, 0.3); kill "KILL", $pid; exit 124 }
+  exit($st & 127 ? 128 + ($st & 127) : $st >> 8);' "$S" "$@"
