@@ -15,6 +15,7 @@ if [ "$(uname -m)" != arm64 ]; then
 fi
 [ -d "$MAC/bin" ] || die "my Mac files are not on this stick (no mac folder). Re-run write-usb-mac.sh with --with-mac."
 RAMGB=$(( $(sysctl -n hw.memsize) / 1073741824 ))
+[ -n "${AL_TEST_RAMGB:-}" ] && RAMGB=$AL_TEST_RAMGB   # for the CI test only (its runner has 7 GB); nothing sets it on a real run
 
 # 1. check my own files before I run anything
 if [ "${1:-}" = --verify ]; then (cd "$MAC" && shasum -a 256 -c SHA256SUMS.all) || die "something on the stick does not match its checksum."; say "everything checks out."; exit 0; fi
