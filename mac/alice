@@ -22,7 +22,14 @@ if [ "${1:-}" = --verify ]; then (cd "$MAC" && shasum -a 256 -c SHA256SUMS.all) 
 ( cd "$MAC" && shasum -a 256 -c SHA256SUMS >/dev/null 2>&1 ) || die "my files on the stick do not match their checksums (damaged, or changed). I will not run. Re-write the stick, or run: $ROOT/alice --verify"
 
 # 2. a private scratch folder, deleted when I stop
+# a scratch folder left behind by a run that was killed hard (power cut, kill -9, closed window) is removed now, if its owner is gone
+for D in /tmp/alice.??????; do
+  [ -d "$D" ] && [ -O "$D" ] || continue
+  OP=$(cat "$D/pid" 2>/dev/null); if [ -n "$OP" ] && kill -0 "$OP" 2>/dev/null; then continue; fi
+  rm -rf "$D"
+done
 W=$(mktemp -d /tmp/alice.XXXXXX) || die "could not make a scratch folder."
+echo $$ > "$W/pid"
 WORK=$(cd "$W" && pwd -P)
 cleanup() { sync; rm -rf "$WORK"; }
 trap 'cleanup' EXIT; trap 'exit 130' INT TERM HUP
