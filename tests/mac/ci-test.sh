@@ -29,6 +29,9 @@ echo dummy > "$P/mac/model/brain-00001-of-00002.gguf"
 rm -f /tmp/stub-n /tmp/stub-n2
 AL_TEST_RAMGB=16 STUB_HW='sysctl -n machdep.cpu.brand_string' STUB_HWEXP=Apple AL_IDLE_QUICK=3 AL_IDLE_DEEP=8 AL_SLEEP_EVERY=3 AL_FAKE_NET=1 \
   python3 tests/boot/qemu_boot.py --cmd "sh $P/alice 2>&1" acceptance-mac
+echo "== a clean exit and a killed run both leave nothing"
+# the scenario above ends by killing the launcher (no chance to clean up): the next start removes that leftover, then a clean !kill removes its own
+printf '!kill\n' | AL_IDLE_QUICK=3 AL_IDLE_DEEP=8 AL_SLEEP_EVERY=3 AL_FAKE_NET=1 AL_TEST_RAMGB=16 STUB_HW='sysctl -n machdep.cpu.brand_string' STUB_HWEXP=Apple timeout 120 sh "$P/alice" 2>&1 | tail -n 4
 echo "== nothing left on the Mac"
 ls -d /tmp/alice.* 2>/dev/null && { echo "scratch folder was not removed"; exit 1; } || echo "scratch folder gone"
 ls "$P"; ls "$P/mem" "$P/al" 2>/dev/null | head
