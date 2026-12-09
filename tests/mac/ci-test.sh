@@ -27,7 +27,7 @@ cp tests/gate/stub_llama_acceptance.sh "$P/mac/bin/llama-completion"; chmod +x "
 echo dummy > "$P/mac/model/brain-00001-of-00002.gguf"
 ( cd "$P/mac" && { shasum -a 256 ../alice ../Alice.command; find bin shim init alos-embed alos-extract embed.gguf sandbox.sb.in cores version -type f | sort | while read -r f; do shasum -a 256 "$f"; done; } > SHA256SUMS )
 rm -f /tmp/stub-n /tmp/stub-n2
-STUB_HW='sysctl -n machdep.cpu.brand_string' STUB_HWEXP=Apple AL_IDLE_QUICK=3 AL_IDLE_DEEP=8 AL_SLEEP_EVERY=3 AL_FAKE_NET=1 \
+AL_TEST_RAMGB=16 STUB_HW='sysctl -n machdep.cpu.brand_string' STUB_HWEXP=Apple AL_IDLE_QUICK=3 AL_IDLE_DEEP=8 AL_SLEEP_EVERY=3 AL_FAKE_NET=1 \
   python3 tests/boot/qemu_boot.py --cmd "sh $P/alice 2>&1" acceptance-mac
 echo "== nothing left on the Mac"
 ls -d /tmp/alice.* 2>/dev/null && { echo "scratch folder was not removed"; exit 1; } || echo "scratch folder gone"
