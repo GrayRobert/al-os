@@ -28,10 +28,39 @@ echo dummy > "$P/mac/model/brain-00001-of-00002.gguf"
 ( cd "$P/mac" && { shasum -a 256 ../alice ../Alice.command; find bin shim init alos-embed alos-extract embed.gguf sandbox.sb.in cores version -type f | sort | while read -r f; do shasum -a 256 "$f"; done; } > SHA256SUMS )
 rm -f /tmp/stub-n /tmp/stub-n2
 AL_TEST_RAMGB=16 STUB_HW='sysctl -n machdep.cpu.brand_string' STUB_HWEXP=Apple AL_IDLE_QUICK=3 AL_IDLE_DEEP=8 AL_SLEEP_EVERY=3 AL_FAKE_NET=1 \
-  python3 tests/boot/qemu_boot.py --cmd "sh $P/alice 2>&1" acceptance-mac
+  python3 tests/boot/qemu_boot.py --cmd "exec sh $P/alice" acceptance-mac
 echo "== a clean exit and a killed run both leave nothing"
 # the scenario above ends by killing the launcher (no chance to clean up): the next start removes that leftover, then a clean !kill removes its own
-printf '!kill\n' | AL_IDLE_QUICK=3 AL_IDLE_DEEP=8 AL_SLEEP_EVERY=3 AL_FAKE_NET=1 AL_TEST_RAMGB=16 STUB_HW='sysctl -n machdep.cpu.brand_string' STUB_HWEXP=Apple timeout 120 sh "$P/alice" 2>&1 | tail -n 4
+# A SIGKILL must have left scratch behind. Otherwise this would only test a clean exit.
+ls -d /tmp/alice.?????? >/dev/null
+AL_IDLE_QUICK=3 AL_IDLE_DEEP=8 AL_SLEEP_EVERY=3 AL_FAKE_NET=1 AL_TEST_RAMGB=16 \
+  python3 - "$P/alice" <<'PYTEST'
+import os, signal, subprocess, sys
+
+# Bound both the launcher exit and EOF, so a child that holds the output open fails the test.
+p = subprocess.Popen(["sh", sys.argv[1]], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                     stderr=subprocess.STDOUT, start_new_session=True)
+try:
+    output, _ = p.communicate(b"!kill\n", timeout=120)
+    print("\n".join(output.decode(errors="replace").splitlines()[-10:]))
+    if p.returncode or b"You used my kill switch" not in output:
+        sys.exit(f"!kill did not exit cleanly (launcher status: {p.returncode})")
+    try:
+        os.killpg(p.pid, 0)
+    except ProcessLookupError:
+        pass
+    else:
+        sys.exit("a process remained in the launcher group after !kill")
+except subprocess.TimeoutExpired as e:
+    print("\n".join((e.output or b"").decode(errors="replace").splitlines()[-30:]))
+    sys.exit(f"!kill did not close the console within 120s (launcher status: {p.poll()})")
+finally:
+    try:
+        os.killpg(p.pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
+    p.wait(timeout=5)
+PYTEST
 echo "== nothing left on the Mac"
 ls -d /tmp/alice.* 2>/dev/null && { echo "scratch folder was not removed"; exit 1; } || echo "scratch folder gone"
 ls "$P"; ls "$P/mem" "$P/al" 2>/dev/null | head
