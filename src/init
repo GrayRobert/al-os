@@ -181,7 +181,36 @@ WALLSUM=$(sha256sum $WALL/commandments.txt | cut -c1-12)
 ACTIONS=0
 
 # wall: kill switch of last resort, a timer Alice can not reach
-( sleep $SESSION_SECS; echo; echo "[alice*] My session time is up, so I am powering off."; [ "$DEV" = 0 ] && poweroff -f; kill $$ 2>/dev/null ) &
+if [ "$MAC" = 1 ]; then
+  # One process, not a shell plus an orphanable sleep that keeps the terminal open.
+  /usr/bin/perl -e '
+    my ($seconds, $parent) = @ARGV;
+    sleep $seconds;
+    $| = 1;
+    print "\n[alice*] My session time is up, so I am stopping.\n";
+    kill "TERM", $parent;
+  ' "$SESSION_SECS" "$$" </dev/null &
+  SESSION_PID=$!
+  TICK_PID=""
+  trap 'stop_tick; kill "$SESSION_PID" 2>/dev/null; wait "$SESSION_PID" 2>/dev/null || :' EXIT
+  trap 'exit 130' HUP INT TERM
+else
+  ( sleep $SESSION_SECS; echo; echo "[alice*] My session time is up, so I am powering off."; [ "$DEV" = 0 ] && poweroff -f; kill $$ 2>/dev/null ) &
+fi
+
+start_tick() {   # a single stoppable process on the Mac, including when !kill follows warm-up immediately
+  if [ "$MAC" = 1 ]; then
+    /usr/bin/perl -e '$| = 1; while (1) { print "."; sleep 2; }' </dev/null &
+  else
+    ( while :; do printf '.'; sleep 2; done ) &
+  fi
+  TICK_PID=$!
+}
+stop_tick() {
+  [ -n "$TICK_PID" ] || return 0
+  kill "$TICK_PID" 2>/dev/null; wait "$TICK_PID" 2>/dev/null
+  TICK_PID=""
+}
 
 # her safe workspace: the only commands a skill may use
 SAFECMDS="tr sed awk sort uniq wc head tail cut rev expr grep echo cat tac fold ls uname df"; [ "$MAC" = 1 ] && SAFECMDS="$SAFECMDS sysctl sw_vers uptime vm_stat date hostname"   # on a Mac a skill may also look at the machine
@@ -736,11 +765,10 @@ fi
 WARMED=0
 if [ -z "$AL_NOWARM" ] && [ -x "$LLAMA" ] && [ -f "$MODEL" ]; then
   pw '  [al-os] Alice is waking up: starting her %s and reading her instructions. This takes a minute or two, only once per boot.\n' "$CORE"
-  ( while :; do printf '.'; sleep 2; done ) &
-  WTICK=$!; WT0=$(date +%s)
+  start_tick; WT0=$(date +%s)
   printf '<|im_start|>system\n%s<|im_end|>\n%s' "$SYSTEM" "$EX" > $ALT/prompt-warm.txt
   if timeout 400 $LLAMA -m $MODEL -f $ALT/prompt-warm.txt -no-cnv --no-display-prompt -n 1 -c 4096 -t "$(nproc)" $AL_LLAMA_EXTRA --temp 0.2 --no-warmup --prompt-cache $ALT/pc.bin >/dev/null 2>$ALT/err-warm.txt; then WARMED=1; fi
-  kill $WTICK 2>/dev/null; wait $WTICK 2>/dev/null
+  stop_tick
   printf ' (%ss)\n' "$(( $(date +%s) - WT0 ))"
   [ $WARMED = 1 ] || say "warm-up did not finish; my first answer will be slower"
 fi
@@ -829,15 +857,14 @@ ask_model() {
   elif [ $FIRSTASK = 1 ]; then FROMW="the stick"; [ $RAMSTATE = ram ] && FROMW=memory; pw '  [%s] Loading my %s from %s. The first answer can take a minute or two.\n' "$ALNAME" "$CORE" "$FROMW"; FIRSTASK=0
   elif [ $CONSENT = 1 ]; then [ $ACQ = 0 ] && { printf '  [%s] acquiring new skill' "$ALNAME"; ACQ=1; }
   else printf '  [%s] thinking' "$ALNAME"; fi
-  ( while :; do printf '.'; sleep 2; done ) &
-  TICK=$!
+  start_tick
   T0=$(date +%s)
   skill_note
   printf '<|im_start|>system\n%s%s<|im_end|>\n%s%s%s' "$SYSTEM" "$MEMNOTES" "$EX" "$SKNOTE" "$HIST" > $ALT/prompt.txt
   $LLAMA -m $MODEL -f $ALT/prompt.txt -no-cnv --no-display-prompt \
     -n 120 -c 4096 -t "$(nproc)" $AL_LLAMA_EXTRA --temp 0.2 --top-p 0.9 --repeat-penalty 1.05 \
     -r '<|im_end|>' --no-warmup --prompt-cache $ALT/pc.bin 2>$ALT/err.txt > $ALT/out.txt
-  kill $TICK 2>/dev/null; wait $TICK 2>/dev/null
+  stop_tick
   [ $CONSENT = 1 ] || printf ' (%ss)\n' "$(( $(date +%s) - T0 ))"
   REPLY=$(sed -e 's/<|im_end|>//g' -e 's/\[end of text\]//g' $ALT/out.txt | sed 's/^ *//')
   if [ -z "$REPLY" ]; then
