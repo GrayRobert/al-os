@@ -4,7 +4,7 @@ Boots the QEMU test build (sh mktemplate.sh serial) with serial console on stdio
 a list of ("expect", regex, seconds) and ("send", text) steps. Fails with the last 40 console lines when an expect times out.
   qemu_boot.py --image usb-template-serial.img --firmware bios|uefi --boot usb|sata|nvme --nic e1000|virtio-net-pci|rtl8139 SCENARIO
 Scenarios are in SCENARIOS below. A fake command can be given instead of QEMU with --cmd (used to test the engine itself)."""
-import sys, os, re, time, select, subprocess, argparse, tempfile, shutil
+import sys, os, re, time, select, subprocess, argparse, tempfile, shutil, signal
 
 def qemu_cmd(a, data_img):
     q = ['qemu-system-x86_64', '-m', a.mem, '-smp', '2', '-nographic', '-no-reboot', '-serial', 'mon:stdio']
@@ -28,8 +28,10 @@ def qemu_cmd(a, data_img):
     return q
 
 class Session:
-    def __init__(self, cmd):
-        self.p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, bufsize=0)
+    def __init__(self, cmd, own_group=False):
+        self.own_group = own_group
+        self.p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                  bufsize=0, start_new_session=own_group)
         self.buf = ''; self.log = []
     def _pump(self, t):
         r, _, _ = select.select([self.p.stdout], [], [], t)
@@ -50,8 +52,12 @@ class Session:
     def send(self, text):
         self.p.stdin.write(text.encode()); self.p.stdin.flush()
     def close(self):
-        try: self.p.kill()
-        except Exception: pass
+        try:
+            if self.own_group: os.killpg(self.p.pid, signal.SIGKILL)
+            else: self.p.kill()
+        except ProcessLookupError: pass
+        self.p.wait(timeout=5)
+        self.p.stdin.close(); self.p.stdout.close()
 
 GREETING = r'Hi, I am a large language operating system AL-OS'
 SCENARIOS = {
@@ -86,6 +92,7 @@ def main():
     ap.add_argument('--no-kvm', action='store_true'); ap.add_argument('--cmd'); ap.add_argument('scenario')
     a = ap.parse_args()
     tmp = tempfile.mkdtemp()
+    s = None
     try:
         if a.cmd: cmd = ['sh', '-c', a.cmd]
         else:
@@ -96,13 +103,16 @@ def main():
             if a.scenario != 'no-data-disk':
                 subprocess.run(['mkfs.vfat', '-F', '32', '-n', 'ALOSDATA', data], check=True)
             cmd = qemu_cmd(a, data)
-        s = Session(cmd)
+        s = Session(cmd, own_group=bool(a.cmd and a.scenario == "acceptance-mac"))
         for step in SCENARIOS[a.scenario]:
             if step[0] == 'expect': s.expect(step[1], step[2]); print('ok: ' + step[1][:60])
             else: s.send(step[1])
-        s.close(); print('PASS ' + a.scenario)
     except AssertionError as e:
         print('FAIL ' + a.scenario + '\n' + str(e)); sys.exit(1)
     finally:
-        shutil.rmtree(tmp, ignore_errors=True)
+        try:
+            if s is not None: s.close()
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+    print('PASS ' + a.scenario)
 main()
