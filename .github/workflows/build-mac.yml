@@ -24,6 +24,7 @@ jobs:
       - name: llama.cpp (Metal)
         run: sh build-llama-mac.sh
       - name: pack and test
+        timeout-minutes: 15
         run: sh tests/mac/ci-test.sh
       - name: pack for release
         run: sh mac/pack.sh build/alice-mac --version "${GITHUB_REF_NAME}"
