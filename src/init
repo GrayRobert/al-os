@@ -865,14 +865,31 @@ FIRSTASK=1
 # nothing is lost but the time). Not while the language core is still being copied into RAM. !sleep and !sleep deep stay as manual overrides.
 AUTOSLEEP=${AL_AUTOSLEEP:-1}; IDLE_Q=${AL_IDLE_QUICK:-120}; IDLE_D=${AL_IDLE_DEEP:-900}; SLEEP_EVERY=${AL_SLEEP_EVERY:-8}
 TURNQ=0; TURND=0; GOT=""; EOFSEEN=""
+# Apple's Bash 3.2 returns 1 for both read -t timeout and EOF. Wait for
+# readable input separately on Mac. EOF also makes the descriptor readable,
+# so only the subsequent read can decide whether the terminal really ended.
+read_line() {
+  if [ "$MAC" = 1 ]; then
+    if [ -n "$1" ]; then
+      /usr/bin/perl -e '
+        my $fds = "";
+        vec($fds, fileno(STDIN), 1) = 1;
+        my $ready = select($fds, undef, undef, $ARGV[0]);
+        exit(!defined($ready) || $ready < 0 ? 1 : $ready == 0 ? 142 : 0);
+      ' "$1" || return $?
+    fi
+    TMOUT=0 read -r LINE
+  elif [ -n "$1" ]; then read -t "$1" -r LINE
+  else read -r LINE; fi
+}
 auto_sleep() {   # $1 = quick | deep ; leaves GOT=1 and LINE set if the human typed something meanwhile
   GOT=""; [ $MEM = 1 ] && [ "$RAMSTATE" != copying ] || return 0
   if [ "$1" = deep ]; then ARGS="--budget 240 --llm"; else ARGS=""; fi
   setsid $MEMBIN sleep $ARGS > $ALT/autosleep.txt 2>&1 &
   SP=$!
   while kill -0 $SP 2>/dev/null; do
-    read -t 1 -r LINE; RC=$?
-    if [ $RC = 0 ]; then GOT=1; break; elif [ $RC -gt 128 ]; then continue; else INPUT_RC=$RC; GOT=1; EOFSEEN=1; LINE=""; break; fi
+    read_line 1; RC=$?
+    if [ $RC = 0 ]; then GOT=1; break; elif { [ "$MAC" = 1 ] && [ "$RC" = 142 ]; } || { [ "$MAC" != 1 ] && [ "$RC" -gt 128 ]; }; then continue; else INPUT_RC=$RC; GOT=1; EOFSEEN=1; LINE=""; break; fi
   done
   if [ -n "$GOT" ] && [ "$1" = deep ]; then kill -TERM -$SP 2>/dev/null; kill -TERM $SP 2>/dev/null; fi
   wait $SP 2>/dev/null; SRC=$?
@@ -889,9 +906,9 @@ get_line() {   # waits for the human; runs quick, then deep sleep during long qu
   STAGE=0
   while :; do
     if [ $MEM = 1 ] && [ "$AUTOSLEEP" = 1 ]; then case $STAGE in 0) T=$IDLE_Q ;; 1) T=$((IDLE_D - IDLE_Q)) ;; *) T="" ;; esac; else T=""; fi
-    if [ -n "$T" ]; then read -t $T -r LINE; RC=$?; else read -r LINE; RC=$?; fi
+    read_line "$T"; RC=$?
     [ $RC = 0 ] && return 0
-    if [ $RC -gt 128 ]; then
+    if { [ "$MAC" = 1 ] && [ "$RC" = 142 ]; } || { [ "$MAC" != 1 ] && [ "$RC" -gt 128 ]; }; then
       if [ $STAGE = 0 ]; then STAGE=1; [ $TURNQ -gt 0 ] && auto_sleep quick
       else STAGE=2; [ $TURND -gt 0 ] && auto_sleep deep; fi
       if [ -n "$GOT" ]; then GOT=""; [ -n "$EOFSEEN" ] && return 1; return 0; fi
