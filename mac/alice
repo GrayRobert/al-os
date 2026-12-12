@@ -55,5 +55,7 @@ export HOME_REAL="$HOME"
 say "starting Alice in terminal mode (${RAMGB} GB Mac). The first answer can take a little while: my language core is read from the stick the first time."
 /bin/bash "$WORK/init"
 RC=$?
-say "I have stopped and saved. Nothing of me is left on this Mac. Eject the stick before you pull it out:  diskutil eject \"$ROOT\""
-exit $RC
+if [ "$RC" = 0 ]; then say "Alice stopped."
+else say "Alice stopped (exit $RC)."; fi
+say "Eject the stick before you pull it out: diskutil eject \"$ROOT\""
+exit "$RC"
