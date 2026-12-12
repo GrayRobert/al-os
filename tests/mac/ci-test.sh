@@ -64,5 +64,6 @@ PYTEST
 echo "== nothing left on the Mac"
 ls -d /tmp/alice.* 2>/dev/null && { echo "scratch folder was not removed"; exit 1; } || echo "scratch folder gone"
 ls "$P"; ls "$P/mem" "$P/al" 2>/dev/null | head
+python3 tests/mac/session-regression.py "$P"
 echo "== tamper check: a changed file must stop the launcher"
 echo "# changed" >> "$P/mac/init"; sh "$P/alice" 2>&1 | head -n 3 | grep -qi "do not match" && echo "tamper refused"
