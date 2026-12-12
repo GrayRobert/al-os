@@ -15,11 +15,11 @@ from pathlib import Path
 
 
 class Console:
-    def __init__(self, launcher, **env):
+    def __init__(self, launcher, *, argv=None, **env):
         self.fd, slave = pty.openpty()
         try:
             self.proc = subprocess.Popen(
-                ['sh', str(launcher)], stdin=slave, stdout=slave, stderr=slave,
+                argv or ['sh', str(launcher)], stdin=slave, stdout=slave, stderr=slave,
                 env={**os.environ, 'AL_TEST_RAMGB': '16', 'AL_NOWARM': '1',
                      'AL_IDLE_QUICK': '2', 'AL_IDLE_DEEP': '30', **env}, start_new_session=True,
             )
@@ -64,6 +64,7 @@ class Console:
         while time.monotonic() < end:
             found = re.search(pattern, self.buffer)
             if found:
+                self.last_match = found
                 self.buffer = self.buffer[found.end():]
                 return
             if not select.select([self.fd], [], [], 0.2)[0]:
@@ -84,11 +85,18 @@ class Console:
 
     def __exit__(self, *_):
         try:
-            os.killpg(self.proc.pid, signal.SIGKILL)
-        except ProcessLookupError:
-            pass
-        self.proc.wait(timeout=5)
-        os.close(self.fd)
+            if self.proc.poll() is None:
+                try:
+                    os.killpg(self.proc.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                except PermissionError:
+                    # macOS may keep an exited leader as a zombie between poll and killpg.
+                    if self.proc.poll() is None:
+                        self.proc.kill()
+            self.proc.wait(timeout=5)
+        finally:
+            os.close(self.fd)
 
 
 def refresh(pack):
@@ -100,6 +108,18 @@ def refresh(pack):
     with (mac / 'SHA256SUMS').open('wb') as out:
         subprocess.run(['shasum', '-a', '256', *[str(f.relative_to(mac)) for f in paths]],
                        cwd=mac, stdout=out, check=True)
+
+
+# Measure the system shell's status on a live PTY, not a pipe already at EOF.
+# A newer Bash may distinguish the two itself; Apple Bash 3.2 does not.
+probe = 'printf "probe ready\\n"; read -t 1 -r line; printf "idle=%s\\n" "$?"; read -r line; printf "eof=%s\\n" "$?"'
+with Console(None, argv=['/bin/bash', '-c', probe]) as c:
+    c.expect(rb'probe ready')
+    c.expect(rb'idle=(1|14[0-9])\r?\n')
+    print('system Bash PTY read -t:', c.last_match[1].decode(), flush=True)
+    c.send('\x04')
+    c.expect(rb'eof=1\r?\n')
+    assert c.proc.wait(timeout=5) == 0
 
 
 with tempfile.TemporaryDirectory(prefix='alos-session-') as tmp:
@@ -170,7 +190,7 @@ esac
     assert not list(state.glob('gens/*/skills/broken.sh'))
     with Console(launcher) as c:
         c.expect(rb'What would you like me to do\?(\r?\n)+> ')
-        c.send('\x04')
+        c.send('\x04')  # real EOF during an active timed wait, not a closed master
         c.expect(rb'Terminal input ended \(read status 1\)\. I did not run a final save\.')
         c.expect(rb'Alice stopped \(exit 1\)')
         assert c.proc.wait(timeout=10) == 1
