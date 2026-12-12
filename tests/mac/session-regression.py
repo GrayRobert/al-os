@@ -1,0 +1,145 @@
+#!/usr/bin/env python3
+"""Mac terminal reporting regression. The core is a stand-in; OS hooks are real in CI."""
+import errno
+import os
+import pty
+import re
+import select
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+
+class Console:
+    def __init__(self, launcher, **env):
+        self.fd, slave = pty.openpty()
+        try:
+            self.proc = subprocess.Popen(
+                ['sh', str(launcher)], stdin=slave, stdout=slave, stderr=slave,
+                env={**os.environ, 'AL_TEST_RAMGB': '16', 'AL_NOWARM': '1',
+                     'AL_IDLE_QUICK': '2', 'AL_IDLE_DEEP': '30', **env}, start_new_session=True,
+            )
+        finally:
+            os.close(slave)
+        self.buffer = b''
+
+    def send(self, text):
+        os.write(self.fd, text.encode())
+
+    def expect(self, pattern, seconds=20):
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
+            found = re.search(pattern, self.buffer)
+            if found:
+                self.buffer = self.buffer[found.end():]
+                return
+            if not select.select([self.fd], [], [], 0.2)[0]:
+                continue
+            try:
+                chunk = os.read(self.fd, 65536)
+            except OSError as e:
+                if e.errno != errno.EIO:
+                    raise
+                break
+            if not chunk:
+                break
+            self.buffer += chunk
+        raise AssertionError(f'missing {pattern!r}, status {self.proc.poll()}: {self.buffer[-4000:]!r}')
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        try:
+            os.killpg(self.proc.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        self.proc.wait(timeout=5)
+        os.close(self.fd)
+
+
+def refresh(pack):
+    mac = pack / 'mac'
+    paths = [mac / '../alice', mac / '../Alice.command']
+    for name in ('bin', 'shim', 'init', 'alos-embed', 'alos-extract', 'embed.gguf', 'sandbox.sb.in', 'cores', 'version'):
+        f = mac / name
+        paths.extend(sorted(p for p in f.rglob('*') if p.is_file()) if f.is_dir() else [f])
+    with (mac / 'SHA256SUMS').open('wb') as out:
+        subprocess.run(['shasum', '-a', '256', *[str(f.relative_to(mac)) for f in paths]],
+                       cwd=mac, stdout=out, check=True)
+
+
+with tempfile.TemporaryDirectory(prefix='alos-session-') as tmp:
+    pack = Path(tmp) / 'ALOSDATA'
+    shutil.copytree(sys.argv[1], pack, ignore=shutil.ignore_patterns('al', 'mem', 'vault'))
+    (pack / 'mac/model/brain-00001-of-00002.gguf').touch()
+    state = pack / 'al'
+    linux = state / 'gens/1/skills/chromehw.sh'
+    linux.parent.mkdir(parents=True)
+    linux.write_text('cat /proc/cpuinfo\n')
+    for name, value in {'current': '1', 'nextgen': '2', 'stack': '1', 'ledger': ''}.items():
+        (state / name).write_text(value + '\n')
+    stub = pack / 'mac/bin/llama-completion'
+    stub.write_text('''#!/bin/sh
+while [ "$#" -gt 0 ]; do [ "$1" != -f ] || prompt=$2; shift; done
+turn=$(sed -n '/^<|im_start|>user$/{n;p;}' "$prompt" | grep -v '^TOOL RESULT:' | tail -n 1 | sed 's/<|im_end|>$//')
+case "$turn" in
+'Please tell me about your underlying hardware')
+  grep -q '^DO hwreport$' "$prompt" && grep -q 'chromehw (saved for Linux, unavailable here)' "$prompt" || exit 1
+  echo 'DO hwreport' ;;
+'Please learn a failing skill')
+  latest=$(grep '^TOOL RESULT:' "$prompt" | tail -n 1)
+  if grep -Eq 'FAIL.*(broken|works)' "$prompt" && printf '%s' "$latest" | grep -q 'notice from your own conscience'; then echo 'I now have a new skill. DO use broken | x'
+  elif printf '%s' "$latest" | grep -q '^TOOL RESULT: FAIL'; then echo 'I now have a new skill. DO use broken | x'
+  elif printf '%s' "$latest" | grep -q 'wrote skill broken'; then echo 'DO test broken | x => works'
+  elif printf '%s' "$latest" | grep -q 'forked generation 1 into generation 2'; then echo 'DO build broken | echo works; exit 7'
+  else echo 'DO fork'; fi ;;
+*) echo 'Standing by.' ;;
+esac
+''')
+    stub.chmod(0o755)
+    refresh(pack)
+    launcher = pack / 'alice'
+    with Console(launcher) as c:
+        c.expect(rb'What would you like me to do\?(\r?\n)+> ')
+        c.send('Please tell me about your underlying hardware\n')
+        c.expect(rb'Here is what I can see of my hardware')
+        c.expect(rb'cpu\s+: [^\r\n]+\r?\n')
+        c.expect(rb'memory:\s+\d+ MB')
+        c.expect(rb'> ')
+        c.send('Please learn a failing skill\n')
+        c.expect(rb'Would you like me to\s+up-skill\?')
+        c.send('yes\n')
+        c.expect(rb'I did not learn a working skill for that\.')
+        c.expect(rb'> ')
+        time.sleep(4)  # cross the compressed quick-memory timeout with the terminal still connected
+        assert c.proc.poll() is None, f'unexpected idle exit: {c.proc.returncode}'
+        c.send('!log\n')
+        c.expect(rb'I tested .broken. and it failed')
+        c.expect(rb'auto sleep quick exit 0:')
+        c.send('!kill\n')
+        c.expect(rb'I saved my skills to the stick\.')
+        c.expect(rb'Alice stopped\.')
+        assert c.proc.wait(timeout=10) == 0
+    assert linux.read_text() == 'cat /proc/cpuinfo\n'
+    assert not list(state.glob('gens/*/skills/broken.sh'))
+    with Console(launcher) as c:
+        c.expect(rb'What would you like me to do\?(\r?\n)+> ')
+        c.send('\x04')
+        c.expect(rb'Terminal input ended \(read status 1\)\. I did not run a final save\.')
+        c.expect(rb'Alice stopped \(exit 1\)')
+        assert c.proc.wait(timeout=10) == 1
+    (state / 'current').write_text('bad\n')
+    with Console(launcher) as c:
+        c.expect(rb'I will not overwrite them this session')
+        c.expect(rb'What would you like me to do\?(\r?\n)+> ')
+        c.send('!kill\n')
+        c.expect(rb'I could not confirm that my skills were saved\.')
+        c.expect(rb'Alice stopped \(exit 1\)')
+        assert c.proc.wait(timeout=10) == 1
+    assert (state / 'current').read_text() == 'bad\n' and linux.is_file()
+    print('PASS Mac session: hardware, rejected skill, idle, final save, EOF, failed restore')
