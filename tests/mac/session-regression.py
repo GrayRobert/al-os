@@ -56,6 +56,43 @@ class Console:
             pass
         return '\n'.join(extra)
 
+    def finish(self, expected, seconds=10):
+        # Reap with poll()/waitpid(WNOHANG) and drain the native PTY. A banner
+        # alone proves neither process exit nor that all PTY writers closed.
+        end = time.monotonic() + seconds
+        eof = False
+        while time.monotonic() < end:
+            status = self.proc.poll()
+            if status is not None and eof:
+                if status != expected:
+                    raise AssertionError(f'expected exit {expected}, got {status}: {self.buffer[-4000:]!r}')
+                # The process ended after its EXIT trap, so its scratch PID marker must be gone.
+                for scratch in Path('/tmp').glob('alice.??????'):
+                    try:
+                        owner = (scratch / 'pid').read_text().strip()
+                    except OSError:
+                        continue
+                    if owner == str(self.proc.pid):
+                        raise AssertionError(f'launcher left scratch after exit: {scratch}')
+                return
+            if eof:
+                time.sleep(0.05)
+                continue
+            if select.select([self.fd], [], [], 0.05)[0]:
+                try:
+                    chunk = os.read(self.fd, 65536)
+                except OSError as e:
+                    if e.errno != errno.EIO:
+                        raise
+                    chunk = b''  # some PTYs report end-of-stream as EIO
+                if chunk:
+                    self.buffer = (self.buffer + chunk)[-4000:]
+                else:
+                    eof = True
+        raise AssertionError(f'expected exit {expected} and PTY EOF; '
+                             f'poll={self.proc.poll()}, eof={eof}: {self.buffer[-4000:]!r}\n'
+                             f'{self.diagnostics()}')
+
     def send(self, text):
         os.write(self.fd, text.encode())
 
@@ -83,18 +120,23 @@ class Console:
     def __enter__(self):
         return self
 
-    def __exit__(self, *_):
+    def __exit__(self, exc_type, *_):
         try:
-            if self.proc.poll() is None:
+            if exc_type is not None or self.proc.poll() is None:
                 try:
                     os.killpg(self.proc.pid, signal.SIGKILL)
-                except ProcessLookupError:
-                    pass
-                except PermissionError:
-                    # macOS may keep an exited leader as a zombie between poll and killpg.
+                except (ProcessLookupError, PermissionError):
                     if self.proc.poll() is None:
                         self.proc.kill()
-            self.proc.wait(timeout=5)
+                end = time.monotonic() + 5
+                while self.proc.poll() is None and time.monotonic() < end:
+                    time.sleep(0.05)
+                if self.proc.poll() is None:
+                    raise RuntimeError(f'could not reap PTY fixture after SIGKILL\n{self.diagnostics()}')
+        except (OSError, RuntimeError) as cleanup_error:
+            if exc_type is None:
+                raise
+            print(f'secondary PTY cleanup failure: {cleanup_error}', file=sys.stderr, flush=True)
         finally:
             os.close(self.fd)
 
@@ -119,7 +161,7 @@ with Console(None, argv=['/bin/bash', '-c', probe]) as c:
     print('system Bash PTY read -t:', c.last_match[1].decode(), flush=True)
     c.send('\x04')
     c.expect(rb'eof=1\r?\n')
-    assert c.proc.wait(timeout=5) == 0
+    c.finish(0, seconds=5)
 
 
 with tempfile.TemporaryDirectory(prefix='alos-session-') as tmp:
@@ -185,7 +227,7 @@ esac
         c.send('!kill\n')
         c.expect(rb'I saved my skills to the stick\.')
         c.expect(rb'Alice stopped\.')
-        assert c.proc.wait(timeout=10) == 0
+        c.finish(0)
     assert linux.read_text() == 'cat /proc/cpuinfo\n'
     assert not list(state.glob('gens/*/skills/broken.sh'))
     with Console(launcher) as c:
@@ -193,7 +235,7 @@ esac
         c.send('\x04')  # real EOF during an active timed wait, not a closed master
         c.expect(rb'Terminal input ended \(read status 1\)\. I did not run a final save\.')
         c.expect(rb'Alice stopped \(exit 1\)')
-        assert c.proc.wait(timeout=10) == 1
+        c.finish(1)
     (state / 'current').write_text('bad\n')
     with Console(launcher) as c:
         c.expect(rb'I will not overwrite them this session')
@@ -201,6 +243,6 @@ esac
         c.send('!kill\n')
         c.expect(rb'I could not confirm that my skills were saved\.')
         c.expect(rb'Alice stopped \(exit 1\)')
-        assert c.proc.wait(timeout=10) == 1
+        c.finish(1)
     assert (state / 'current').read_text() == 'bad\n' and linux.is_file()
     print('PASS Mac session: hardware, rejected skill, idle, final save, EOF, failed restore')
