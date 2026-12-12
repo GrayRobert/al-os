@@ -27,6 +27,35 @@ class Console:
             os.close(slave)
         self.buffer = b''
 
+    def diagnostics(self):
+        # These are synthetic fixtures, not a user's prompt or memory. Read before cleanup.
+        extra = []
+        for scratch in Path('/tmp').glob('alice.??????'):
+            try:
+                if (scratch / 'pid').read_text().strip() != str(self.proc.pid):
+                    continue
+                for name in ('out.txt', 'err.txt', 'autosleep.txt'):
+                    f = scratch / 'tmp' / name
+                    if f.is_file():
+                        extra.append(f'{name}: {f.read_bytes()[-1200:]!r}')
+                break
+            except OSError:
+                continue
+        try:
+            tree = subprocess.check_output(['ps', '-axo', 'pid=,ppid=,pgid=,stat=,comm='],
+                                           text=True, timeout=3)
+            rows = [line.split(maxsplit=4) for line in tree.splitlines()]
+            family = {str(self.proc.pid)}
+            for _ in rows:
+                extended = family | {r[0] for r in rows if len(r) == 5 and r[1] in family}
+                if extended == family:
+                    break
+                family = extended
+            extra.extend('process: ' + ' '.join(r) for r in rows if r and r[0] in family)
+        except (OSError, subprocess.SubprocessError):
+            pass
+        return '\n'.join(extra)
+
     def send(self, text):
         os.write(self.fd, text.encode())
 
@@ -48,7 +77,7 @@ class Console:
             if not chunk:
                 break
             self.buffer += chunk
-        raise AssertionError(f'missing {pattern!r}, status {self.proc.poll()}: {self.buffer[-4000:]!r}')
+        raise AssertionError(f'missing {pattern!r}, status {self.proc.poll()}: {self.buffer[-4000:]!r}\n{self.diagnostics()}')
 
     def __enter__(self):
         return self
@@ -83,10 +112,22 @@ with tempfile.TemporaryDirectory(prefix='alos-session-') as tmp:
     linux.write_text('cat /proc/cpuinfo\n')
     for name, value in {'current': '1', 'nextgen': '2', 'stack': '1', 'ledger': ''}.items():
         (state / name).write_text(value + '\n')
+    # The CI smoke test and acceptance flow already exercise the real embedder. Here we
+    # need a deterministic PTY/input-loop test, while still using real almem and SQLite.
+    embedder = pack / 'mac/bin/llama-embedding'
+    embedder.write_text("""#!/bin/sh
+while [ "$#" -gt 0 ]; do [ "$1" != -f ] || input=$2; shift; done
+exec /usr/bin/perl -0777 -ne '
+    my $vec = "[1" . ",0" x 383 . "]";
+    my @inputs = split /<#sep#>/;
+    print "[", join(",", map { $vec } @inputs), "]\\n";
+' "$input"
+""")
+    embedder.chmod(0o755)
     stub = pack / 'mac/bin/llama-completion'
-    stub.write_text('''#!/bin/sh
+    stub.write_text(r'''#!/bin/sh
 while [ "$#" -gt 0 ]; do [ "$1" != -f ] || prompt=$2; shift; done
-turn=$(sed -n '/^<|im_start|>user$/{n;p;}' "$prompt" | grep -v '^TOOL RESULT:' | tail -n 1 | sed 's/<|im_end|>$//')
+turn=$(awk '/^<\|im_start\|>user$/ { if (getline > 0 && $0 !~ /^TOOL RESULT:/) { sub(/<\|im_end\|>$/, ""); turn=$0 } } END { print turn }' "$prompt")
 case "$turn" in
 'Please tell me about your underlying hardware')
   grep -q '^DO hwreport$' "$prompt" && grep -q 'chromehw (saved for Linux, unavailable here)' "$prompt" || exit 1
