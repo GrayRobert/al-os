@@ -11,6 +11,25 @@ final class ReaderView: NSObject, WKNavigationDelegate {
     private(set) var rulesReady = false
     var rulesError: String?
 
+#if FIXTURE_READER
+    var onFixtureRender: ((Error?) -> Void)?
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        onFixtureRender?(nil)
+        onFixtureRender = nil
+    }
+
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        onFixtureRender?(error)
+        onFixtureRender = nil
+    }
+
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        onFixtureRender?(error)
+        onFixtureRender = nil
+    }
+#endif
+
     override init() {
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()
