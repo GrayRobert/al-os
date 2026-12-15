@@ -11,10 +11,12 @@ if CommandLine.arguments.contains("--selftest") {
     // Keep this dependency-free: it also runs on the CI runner before any stick exists.
     let root = Bundle.main.bundleURL.deletingLastPathComponent()
     let launcher = root.appendingPathComponent("alice").path
+#if FIXTURE_READER
     if ProcessInfo.processInfo.environment["AL_TEST_FIXTURES"] == "1" {
         print("AliceUI selftest ok (build check only)")
         exit(0)
     }
+#endif
     guard FileManager.default.isExecutableFile(atPath: launcher) else {
         print("AliceUI selftest FAILED: no executable engine launcher next to the bundle at \(launcher)")
         exit(1)
@@ -25,6 +27,7 @@ if CommandLine.arguments.contains("--selftest") {
 
 if let flag = CommandLine.arguments.firstIndex(of: "--snapshot"),
    CommandLine.arguments.count > flag + 2 {
+#if FIXTURE_READER
     let out = CommandLine.arguments[flag + 1]
     let urlString = CommandLine.arguments[flag + 2]
     guard let url = URL(string: urlString) else { print("bad URL"); exit(1) }
@@ -66,6 +69,10 @@ if let flag = CommandLine.arguments.firstIndex(of: "--snapshot"),
     }
     app.run()
     exit(0)
+#else
+    print("snapshot is only available in the fixture build")
+    exit(2)
+#endif
 }
 
 let app = NSApplication.shared
