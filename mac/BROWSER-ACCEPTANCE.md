@@ -7,6 +7,13 @@ the runner. Standing rule: the policy fails closed. If an SDK rejects a rule or 
 enforce a line of the policy, the build fails or the design shrinks; protection is never thinned
 to get a green run.
 
+## Scope of the first native run
+
+This build contains no live-reader mode or interactive links. The default network policy denies
+all destinations. Only the fixture flag and explicit fixture configuration enable the two CI
+loopback aliases on the two fixture ports. Request-log tests and an inspected snapshot are
+separate evidence. Neither alone verifies live navigation or absence of OS traces.
+
 ## Fixture server
 
 tests/mac/fixture_server.py (written in step 2): a python3 http.server on 127.0.0.1, reachable
