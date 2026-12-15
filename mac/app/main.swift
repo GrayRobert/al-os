@@ -114,5 +114,11 @@ if let flag = CommandLine.arguments.firstIndex(of: "--window-fixture") {
 }
 app.delegate = delegate
 app.setActivationPolicy(lifecycleRequested ? .accessory : .regular)
-if !lifecycleRequested { app.activate(ignoringOtherApps: true) }
+if lifecycleRequested {
+    // Explicitly finish startup for an accessory app with no windows or Finder activation.
+    fputs("fixture: starting accessory app lifecycle\n", stderr)
+    app.finishLaunching()
+} else {
+    app.activate(ignoringOtherApps: true)
+}
 app.run()
