@@ -29,7 +29,7 @@ jobs:
       - name: "Window app: build and security-test against local fixtures"
         timeout-minutes: 20
         run: |
-          sh mac/app/build-app.sh build/app
+          sh mac/app/build-app.sh build/app --fixtures
           AL_TEST_FIXTURES=1 build/app/Alice.app/Contents/MacOS/Alice --selftest
           echo '127.0.0.1 fixture-one.test fixture-two.test' | sudo tee -a /etc/hosts
           python3 tests/mac/fixture_server.py --port 8791 --log /tmp/fixlog &
