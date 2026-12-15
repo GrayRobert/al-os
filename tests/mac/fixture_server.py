@@ -11,6 +11,7 @@ Usage: python3 tests/mac/fixture_server.py --port 8791 --log /tmp/fixlog
 import argparse
 import http.server
 import threading
+from pathlib import Path
 
 OTHER = "fixture-two.test"
 SELF = "fixture-one.test"
@@ -44,9 +45,7 @@ class Fixtures(http.server.BaseHTTPRequestHandler):
         self_ = f"http://{SELF}:{port}"
         page = self.path
         if page == "/plain":
-            self.send("<html><head><title>Plain fixture</title></head><body>"
-                      "<p>The quick brown fox reads over the lazy dog.</p>"
-                      "<p>A second paragraph of fixture prose.</p></body></html>")
+            self.send(Path(__file__).with_name("reader-plain.html").read_text(encoding="utf-8"))
         elif page == "/redirect-same":
             self.send("redirect", extra={"Location": "/plain"}, status=302)
         elif page == "/redirect-loop":
