@@ -40,11 +40,8 @@ jobs:
       - name: "Window app: rendered snapshot of a fixture page"
         timeout-minutes: 5
         run: |
-          python3 tests/mac/fixture_server.py --port 8792 --log /tmp/fixlog2 &
-          FIXPID=$!
-          sleep 1
-          build/app/Alice.app/Contents/MacOS/Alice --snapshot build/reader-snapshot.png http://fixture-one.test:8792/plain
-          kill $FIXPID || true
+          rm -f build/reader-snapshot.png
+          build/app/Alice.app/Contents/MacOS/Alice --snapshot build/reader-snapshot.png tests/mac/reader-plain.html
           test -s build/reader-snapshot.png
           file build/reader-snapshot.png
       - name: upload snapshot
