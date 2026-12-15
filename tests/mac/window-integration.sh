@@ -26,6 +26,10 @@ if [ "$MODE" = bridge ]; then
     echo 'building Foundation-only engine bridge fixture'
     swiftc -D FIXTURE_READER -o "$T/bridge-fixture" \
         "$REPO/mac/app/bridge-fixture/main.swift" "$REPO/mac/app/EngineBridge.swift" "$REPO/mac/app/Reader.swift"
+    # Replace only in this disposable fixture (and its optional raw clone).
+    cp "$REPO/tests/mac/fixture-llama-embedding.sh" "$P/mac/bin/llama-embedding"
+    chmod +x "$P/mac/bin/llama-embedding"
+    echo 'bridge fixture: synthetic embedding; real almem and SQLite'
 else
     sh "$REPO/mac/app/build-app.sh" "$P/mac" --fixtures
 fi
@@ -94,13 +98,17 @@ test ! -e "$P/ALOS-window-session.lock" || { echo 'bridge durability: lock was n
 test -f "$P/al/current" || { echo 'bridge durability: saved generation missing'; exit 1; }
 test -f "$P/al/gens/0/skills/reverse.sh" || { echo 'bridge durability: saved skill missing'; exit 1; }
 echo 'bridge durability: lock and skill files verified'
-python3 - "$P/mem/mem.db" <<'PYDB'
+python3 - "$P/mem/mem.db" "$MODE" <<'PYDB'
 import sqlite3, sys
 from pathlib import Path
 with sqlite3.connect(Path(sys.argv[1]).as_uri() + "?mode=ro", uri=True) as db:
     assert db.execute("PRAGMA integrity_check").fetchone() == ("ok",)
     assert db.execute("SELECT count(*) FROM node WHERE kind='episode' AND body=?",
                       ("Show me the fixture reader.",)).fetchone()[0] >= 1
+    if sys.argv[2] == "bridge":
+        assert db.execute("SELECT value FROM meta WHERE key='embed_dim'").fetchone() == ("384",)
+        assert db.execute("SELECT count(*) FROM node WHERE kind='episode' AND body=? AND length(emb)=384",
+                          ("Show me the fixture reader.",)).fetchone()[0] >= 1
 PYDB
 echo 'bridge durability: SQLite integrity and exact synthetic turn verified'
 shasum -a 256 -c "$T/canaries"
