@@ -13,6 +13,7 @@ var phase = "READY"
 var phaseStart = ProcessInfo.processInfo.systemUptime
 var save = false
 var finished = false
+var startupMessages = 0
 
 func enter(_ next: String) {
     phase = next
@@ -31,10 +32,19 @@ bridge.onFrame = { name, text in
         enter("save, reap and EOF")
         bridge.sendUser("!kill")
     case "BROWSE": fail("offline fixture requested a browser")
+    case "SAY":
+        if phase == "READY", startupMessages < 12 {
+            startupMessages += 1
+            note("startup SAY: \(text.prefix(220))")
+        }
     default: break
     }
 }
 bridge.onDisplay = { line in
+    if phase == "READY", !line.isEmpty, startupMessages < 12 {
+        startupMessages += 1
+        note("startup text: \(line.prefix(220))")
+    }
     if phase == "save, reap and EOF", line == "  [alice*] I saved my skills to the stick." {
         save = true
         note("engine acknowledged save")
