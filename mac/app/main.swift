@@ -8,7 +8,8 @@ import WebKit
 
 if CommandLine.arguments.contains("--selftest") {
     // Keep this dependency-free: it also runs on the CI runner before any stick exists.
-    let root = Bundle.main.bundleURL.deletingLastPathComponent()
+    let mac = Bundle.main.bundleURL.deletingLastPathComponent()
+    let root = mac.deletingLastPathComponent()
     let launcher = root.appendingPathComponent("alice").path
 #if FIXTURE_READER
     if ProcessInfo.processInfo.environment["AL_TEST_FIXTURES"] == "1" {
@@ -16,7 +17,7 @@ if CommandLine.arguments.contains("--selftest") {
         exit(0)
     }
 #endif
-    guard FileManager.default.isExecutableFile(atPath: launcher) else {
+    guard mac.lastPathComponent == "mac", FileManager.default.isExecutableFile(atPath: launcher) else {
         print("AliceUI selftest FAILED: no executable engine launcher next to the bundle at \(launcher)")
         exit(1)
     }
@@ -83,6 +84,21 @@ if let flag = CommandLine.arguments.firstIndex(of: "--snapshot") {
 
 let app = NSApplication.shared
 let delegate = AppDelegate()
+if let flag = CommandLine.arguments.firstIndex(of: "--window-fixture") {
+#if FIXTURE_READER
+    guard CommandLine.arguments.count == flag + 3,
+          let html = try? String(contentsOfFile: CommandLine.arguments[flag + 2], encoding: .utf8) else { exit(2) }
+    let page = extractHTML(html, finalURL: URL(string: "https://fixture-one.test/plain")!)
+    guard !page.paragraphs.isEmpty else { exit(2) }
+    delegate.integrationFixture = (page, CommandLine.arguments[flag + 1])
+    DispatchQueue.main.asyncAfter(deadline: .now() + 75) {
+        fputs("full-window fixture timed out\n", stderr); exit(1)
+    }
+#else
+    print("full-window test is only available in the fixture build")
+    exit(2)
+#endif
+}
 app.delegate = delegate
 app.setActivationPolicy(.regular)
 app.activate(ignoringOtherApps: true)
