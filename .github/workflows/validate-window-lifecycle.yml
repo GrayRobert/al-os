@@ -1,4 +1,4 @@
-name: Validate offline Mac app lifecycle
+name: Validate offline Mac bridge lifecycle
 on:
   push:
     branches: [mac-ui]
@@ -7,6 +7,7 @@ on:
       - 'mac/**'
       - 'src/**'
       - 'tests/mac/window-integration.sh'
+      - 'tests/mac/run-window-fixture-bounded.py'
 permissions:
   contents: read
 jobs:
@@ -24,6 +25,6 @@ jobs:
           brew list cmake >/dev/null 2>&1 || brew install cmake
           sh build-mem.sh
           sh build-llama-mac.sh
-      - name: Verify real app save, launcher reap and stdout EOF without capturing an image
+      - name: Verify real bridge save, launcher reap and stdout EOF without AppKit
         timeout-minutes: 10
-        run: sh tests/mac/window-integration.sh --lifecycle
+        run: sh tests/mac/window-integration.sh --bridge
