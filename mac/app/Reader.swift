@@ -148,7 +148,7 @@ final class Reader {
                 completion(.failure(.schemeDowngrade(finalURL.absoluteString))); return
             }
             let type = (http.value(forHTTPHeaderField: "Content-Type") ?? "text/html").lowercased()
-            guard type.hasPrefix("text/") || type.hasPrefix("application/xhtml") || type.hasPrefix("application/json") {
+            guard type.hasPrefix("text/") || type.hasPrefix("application/xhtml") || type.hasPrefix("application/json") else {
                 completion(.failure(.notText(type))); return
             }
             let raw = String(data: data ?? Data(), encoding: .utf8)
