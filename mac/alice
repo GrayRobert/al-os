@@ -6,6 +6,9 @@ set -u
 SELF=$0; case "$SELF" in /*) ;; *) SELF=$PWD/$SELF;; esac
 ROOT=$(cd "$(dirname "$SELF")" && pwd -P)       # the ALOSDATA volume
 MAC=$ROOT/mac
+if [ "$(basename "$SELF")" = alice-engine ] && [ "${AL_WINDOW_STAGE:-0}" != 1 ]; then
+  echo "Use the staged alice launcher so the volume lock is held." >&2; exit 2
+fi
 say() { printf '  [al-os] %s\n' "$*"; }
 die() { say "$*"; exit 1; }
 [ "$(uname)" = Darwin ] || die "this launcher is for a Mac. To use Alice on other hardware, boot this stick instead."
@@ -23,12 +26,15 @@ if [ "${1:-}" = --verify ]; then (cd "$MAC" && shasum -a 256 -c SHA256SUMS.all) 
 
 # 2. a private scratch folder, deleted when I stop
 # a scratch folder left behind by a run that was killed hard (power cut, kill -9, closed window) is removed now, if its owner is gone
+if [ "${AL_WINDOW_STAGE:-0}" != 1 ]; then
 for D in /tmp/alice.??????; do
   [ -d "$D" ] && [ -O "$D" ] || continue
   OP=$(cat "$D/pid" 2>/dev/null); if [ -n "$OP" ] && kill -0 "$OP" 2>/dev/null; then continue; fi
   rm -rf "$D"
 done
-W=$(mktemp -d /tmp/alice.XXXXXX) || die "could not make a scratch folder."
+fi
+if [ "${AL_WINDOW_STAGE:-0}" = 1 ]; then PREFIX=/tmp/alos-staged.XXXXXX; else PREFIX=/tmp/alice.XXXXXX; fi
+W=$(mktemp -d "$PREFIX") || die "could not make a scratch folder."
 echo $$ > "$W/pid"
 WORK=$(cd "$W" && pwd -P)
 cleanup() { sync; rm -rf "$WORK"; }
@@ -43,7 +49,16 @@ CORE_FILE=""; CORE_DESC=""
 while IFS='|' read -r NAME MINGB FILE DESC; do
   case "$NAME" in ""|\#*) continue;; esac
   [ "$RAMGB" -ge "$MINGB" ] || continue
-  for D in "$MAC/model" /Volumes/*/model; do [ -f "$D/$FILE" ] && { CORE_FILE=$D/$FILE; CORE_DESC=$DESC; break; }; done   # a big model sits in mac/model; Alice's 7B is on the boot partition
+  if [ "${AL_WINDOW_STAGE:-0}" = 1 ]; then
+    # No discovery by label or reading another mounted volume in staged window mode.
+    case "$FILE" in ''|*/*|.*) die "invalid staged model filename";; esac
+    [ ! -L "$MAC" ] && [ ! -L "$MAC/model" ] || die "staged model directory is a link"
+    D=$MAC/model
+    [ ! -L "$D/$FILE" ] || die "staged model is a link"
+    [ ! -f "$D/$FILE" ] || { CORE_FILE=$D/$FILE; CORE_DESC=$DESC; }
+  else
+    for D in "$MAC/model" /Volumes/*/model; do [ -f "$D/$FILE" ] && { CORE_FILE=$D/$FILE; CORE_DESC=$DESC; break; }; done
+  fi
   [ -n "$CORE_FILE" ] && break
 done < "$MAC/cores"
 [ -n "$CORE_FILE" ] || die "this Mac has ${RAMGB} GB of memory, which is not enough for any language core on this stick."
