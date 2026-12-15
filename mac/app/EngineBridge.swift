@@ -8,33 +8,48 @@ final class EngineBridge {
     private let toEngine = Pipe()
     private let fromEngine = Pipe()
     private var buffer = Data()
+    private var outputClosed = false
+    private var exitStatus: Int32?
 
     var onFrame: (_ name: String, _ body: String) -> Void = { _, _ in }
     var onDisplay: (_ text: String) -> Void = { _ in }
     var onExit: (_ status: Int32) -> Void = { _ in }
 
     func start(stickRoot: URL) throws {
-        let launcher = stickRoot.appendingPathComponent("alice")
-        guard FileManager.default.isExecutableFile(atPath: launcher.path) else {
+        let launcher = stickRoot.resolvingSymlinksInPath().appendingPathComponent("alice")
+        guard launcher.resolvingSymlinksInPath() == launcher,
+              FileManager.default.isExecutableFile(atPath: launcher.path) else {
             throw NSError(domain: "ALOS", code: 1, userInfo: [
                 NSLocalizedDescriptionKey: "the Alice launcher is not on this stick at \(launcher.path)"])
         }
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/bin/sh")
         process.arguments = [launcher.path]
-        var env = ProcessInfo.processInfo.environment
+        var env = ["HOME": NSHomeDirectory(), "PATH": "/usr/bin:/bin:/usr/sbin:/sbin"]
+#if FIXTURE_READER
+        for key in ["AL_TEST_RAMGB", "AL_NOWARM", "AL_AUTOSLEEP"] {
+            env[key] = ProcessInfo.processInfo.environment[key]
+        }
+#endif
         env["AL_UI"] = "1"
         process.environment = env
         process.standardInput = toEngine
         process.standardOutput = fromEngine
         process.standardError = FileHandle.nullDevice
         process.terminationHandler = { [weak self] p in
-            DispatchQueue.main.async { self?.onExit(p.terminationStatus) }
+            DispatchQueue.main.async {
+                self?.exitStatus = p.terminationStatus
+                self?.finishIfDrained()
+            }
         }
         fromEngine.fileHandleForReading.readabilityHandler = { [weak self] handle in
             let data = handle.availableData
             if data.isEmpty {
                 handle.readabilityHandler = nil
+                DispatchQueue.main.async {
+                    self?.outputClosed = true
+                    self?.finishIfDrained()
+                }
                 return
             }
             self?.ingest(data)
@@ -78,10 +93,18 @@ final class EngineBridge {
 
     private func write(_ line: String) {
         let cleaned = line.replacingOccurrences(of: "\n", with: " ").replacingOccurrences(of: "\r", with: " ")
-        toEngine.fileHandleForWriting.write((cleaned + "\n").data(using: .utf8)!)
+        guard isRunning, let bytes = (cleaned + "\n").data(using: .utf8) else { return }
+        do { try toEngine.fileHandleForWriting.write(contentsOf: bytes) } catch {
+            onDisplay("Could not deliver input to the engine.")
+        }
     }
 
-    func stop() {
-        process?.terminate()
+    private func finishIfDrained() {
+        guard outputClosed, let status = exitStatus else { return }
+        exitStatus = nil
+        process = nil
+        onExit(status)
     }
+
+    var isRunning: Bool { process != nil }
 }
