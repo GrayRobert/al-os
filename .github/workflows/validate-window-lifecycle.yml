@@ -8,6 +8,7 @@ on:
       - 'src/**'
       - 'tests/mac/window-integration.sh'
       - 'tests/mac/run-window-fixture-bounded.py'
+      - 'tests/mac/direct-launcher-readiness.py'
 permissions:
   contents: read
 jobs:
