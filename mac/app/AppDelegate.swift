@@ -4,7 +4,7 @@ import Cocoa
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var window: NSWindow!
     private let chat = ChatView()
-    private let reader = ReaderView()
+    private lazy var reader = ReaderView()
     private let bridge = EngineBridge()
     private let fetcher = Reader()
     private let statusItem = NSTextField(labelWithString: "")
@@ -16,6 +16,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var saveConfirmed = false
 #if FIXTURE_READER
     var integrationFixture: (page: Page, output: String)?
+    var lifecycleFixture = false
+    private var hasFixture: Bool { lifecycleFixture || integrationFixture != nil }
     private var fixtureRendered = false
     private var fixtureReplied = false
     private var fixtureSnapshotStarted = false
@@ -23,7 +25,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 #endif
 
     func applicationDidFinishLaunching(_ note: Notification) {
+#if FIXTURE_READER
+        if !lifecycleFixture { buildWindow() }
+#else
         buildWindow()
+#endif
         wireUp()
 #if FIXTURE_READER
         if let fixture = integrationFixture {
@@ -54,7 +60,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self.quitting = false
             self.statusItem.stringValue = "Still running. Do not eject the stick."
 #if FIXTURE_READER
-            if self.integrationFixture != nil { exit(1) }
+            if self.hasFixture { exit(1) }
 #endif
             sender.reply(toApplicationShouldTerminate: false)
         }
@@ -141,10 +147,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.chat.setReady(false)
             guard let self = self else { return }
 #if FIXTURE_READER
-            if self.integrationFixture != nil {
-                if status != 0 || !self.saveConfirmed || !self.fixtureSnapshotSaved { exit(1) }
-                print("fixture engine stopped cleanly")
-                exit(0)
+            if self.hasFixture {
+                guard self.quitting, self.quitSent, self.fixtureReplied, status == 0, self.saveConfirmed,
+                      self.lifecycleFixture || self.fixtureSnapshotSaved else {
+                    fputs("fixture stopped before confirmed save, reap and EOF (engine status \(status))\n", stderr)
+                    exit(1)
+                }
+                print("fixture confirmed save, launcher reap and stdout EOF")
+                fflush(stdout)
             }
 #endif
             if self.quitting {
@@ -177,7 +187,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             chat.setReady(true)
             statusItem.stringValue = "Ready"
 #if FIXTURE_READER
-            if integrationFixture != nil {
+            if hasFixture {
                 chat.append("Show me the fixture reader.", role: .user)
                 bridge.sendUser("Show me the fixture reader.")
             }
@@ -190,14 +200,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             chat.append(body, role: .alice)
             statusItem.stringValue = "Ready"
 #if FIXTURE_READER
-            if integrationFixture != nil {
+            if hasFixture {
                 guard body == "Fixture engine reply verified." else { exit(1) }
                 fixtureReplied = true
                 statusItem.stringValue = "Ready | local fixture"
-                captureFixtureWhenReady()
+                if lifecycleFixture { NSApp.terminate(nil) }
+                else { captureFixtureWhenReady() }
             }
 #endif
         case "BROWSE":
+#if FIXTURE_READER
+            if hasFixture { fputs("unexpected browser request during offline fixture\n", stderr); exit(1) }
+#endif
             // body is "<id> <url>"; one browse at a time, chat input held until answered
             let parts = body.split(separator: " ", maxSplits: 1)
             guard parts.count == 2, let url = URL(string: String(parts[1])) else {
