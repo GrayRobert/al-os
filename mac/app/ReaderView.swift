@@ -3,11 +3,11 @@ import WebKit
 
 // The reader pane: a quarantined web view that only ever renders the local document the reader
 // builds. It never loads a remote URL. The navigation delegate refuses everything except the
-// local render; a clicked link goes back through the reader as a human-named host.
+// local render. This fixture build does not make links interactive.
 final class ReaderView: NSObject, WKNavigationDelegate {
     let webView: WKWebView
     let urlField: NSTextField
-    var onHumanNavigate: ((URL) -> Void)?
+    private var pendingDocument: String?
     private(set) var rulesReady = false
     var rulesError: String?
 
@@ -26,7 +26,7 @@ final class ReaderView: NSObject, WKNavigationDelegate {
         urlField.textColor = .secondaryLabelColor
         urlField.font = .systemFont(ofSize: 12)
         // Backstop layer: block every subresource and child document. Enforcement is the reader
-        // itself; if the SDK rejects the rules we report it and the layer is simply absent.
+        // itself; if WebKit rejects the rules we do not render the document.
         if let path = Bundle.main.path(forResource: "content-rules", ofType: "json"),
            let json = try? String(contentsOfFile: path) {
             WKContentRuleListStore.default().compileContentRuleList(forIdentifier: "alos-reader",
@@ -35,6 +35,10 @@ final class ReaderView: NSObject, WKNavigationDelegate {
                     if let list = list {
                         self.webView.configuration.userContentController.add(list)
                         self.rulesReady = true
+                        if let html = self.pendingDocument {
+                            self.pendingDocument = nil
+                            self.webView.loadHTMLString(html, baseURL: nil)
+                        }
                     } else {
                         self.rulesError = error?.localizedDescription ?? "rule list did not compile"
                     }
@@ -47,29 +51,29 @@ final class ReaderView: NSObject, WKNavigationDelegate {
 
     func show(page: Page) {
         urlField.stringValue = page.finalURL.absoluteString
-        webView.loadHTMLString(renderDocument(for: page), baseURL: nil)
+        let html = renderDocument(for: page)
+        if rulesReady { webView.loadHTMLString(html, baseURL: nil) }
+        else { pendingDocument = html }
     }
 
     func showMessage(_ text: String) {
         urlField.stringValue = ""
         let page = Page(finalURL: URL(string: "about:blank")!, title: "", paragraphs: [text], links: [])
-        webView.loadHTMLString(renderDocument(for: page), baseURL: nil)
+        let html = renderDocument(for: page)
+        if rulesReady { webView.loadHTMLString(html, baseURL: nil) }
+        else { pendingDocument = html }
     }
 
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
-        // Only the local render (about:blank from loadHTMLString) may load. Anything else:
-        // refuse, and route genuine link clicks back through the reader.
+        // Only the local render (about:blank from loadHTMLString) may load.
         let url = navigationAction.request.url
-        let isLocalRender = url?.scheme == "about"
+        let isLocalRender = url?.absoluteString == "about:blank"
         if isLocalRender, navigationAction.targetFrame?.isMainFrame == true {
             decisionHandler(.allow)
             return
         }
         decisionHandler(.cancel)
-        if navigationAction.navigationType == .linkActivated,
-           let url = url, let scheme = url.scheme, scheme == "https" {
-            onHumanNavigate?(url)
-        }
+
     }
 }
