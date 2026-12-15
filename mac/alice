@@ -11,6 +11,12 @@ if [ "$(basename "$SELF")" = alice-engine ] && [ "${AL_WINDOW_STAGE:-0}" != 1 ];
 fi
 say() { printf '  [al-os] %s\n' "$*"; }
 die() { say "$*"; exit 1; }
+stage_trace() {
+  if [ "${AL_WINDOW_STAGE:-0}" = 1 ] && [ "${AL_WINDOW_FIXTURE_TRACE:-0}" = 1 ]; then
+    printf 'fixture launcher: %s\n' "$1" >&2
+  fi
+}
+stage_trace "entered; checking host and pack"
 [ "$(uname)" = Darwin ] || die "this launcher is for a Mac. To use Alice on other hardware, boot this stick instead."
 if [ "$(uname -m)" != arm64 ]; then
   if [ "$(sysctl -n hw.optional.arm64 2>/dev/null)" = 1 ] && [ -z "${AL_REEXEC:-}" ]; then AL_REEXEC=1 exec arch -arm64 /bin/sh "$SELF" "$@"; fi
@@ -23,6 +29,8 @@ RAMGB=$(( $(sysctl -n hw.memsize) / 1073741824 ))
 # 1. check my own files before I run anything
 if [ "${1:-}" = --verify ]; then (cd "$MAC" && shasum -a 256 -c SHA256SUMS.all) || die "something on the stick does not match its checksum."; say "everything checks out."; exit 0; fi
 ( cd "$MAC" && shasum -a 256 -c SHA256SUMS >/dev/null 2>&1 ) || die "my files on the stick do not match their checksums (damaged, or changed). I will not run. Re-write the stick, or run: $ROOT/alice --verify"
+
+stage_trace "pack manifest verified"
 
 # 2. a private scratch folder, deleted when I stop
 # a scratch folder left behind by a run that was killed hard (power cut, kill -9, closed window) is removed now, if its owner is gone
@@ -43,6 +51,8 @@ mkdir -p "$WORK/bm/alos" "$WORK/shim" "$WORK/tmp/skill" "$WORK/safe" "$WORK/al" 
 cp "$MAC"/bin/* "$WORK/bm/alos/" && cp "$MAC"/shim/* "$WORK/shim/" && cp "$MAC"/init "$WORK/init" && cp "$MAC"/alos-embed "$MAC"/alos-extract "$WORK/bm/alos/" && cp "$MAC/embed.gguf" "$WORK/bm/alos/" && cp "$MAC/version" "$WORK/bm/alos/version" || die "could not copy my programs to scratch."
 chmod -R u+rx "$WORK/bm" "$WORK/shim" "$WORK/init"
 sed "s#@WORK@#$WORK#g" "$MAC/sandbox.sb.in" > "$WORK/sandbox.sb"
+
+stage_trace "scratch prepared and executables copied"
 
 # 3. which language core for this Mac: the first line in mac/cores that this Mac has the memory for and whose file is there
 CORE_FILE=""; CORE_DESC=""
@@ -68,6 +78,7 @@ export AL_SHIMPATH="$WORK/shim" AL_SBPROFILE="$WORK/sandbox.sb" AL_RAM="$WORK/ra
 export MODEL="$CORE_FILE" CORE_DESC LLAMA="$WORK/bm/alos/llama-completion" LUABIN="$WORK/bm/alos/lua" ALOS_EMBED_BIN="$WORK/bm/alos/llama-embedding" ALOS_EMBED_MODEL="$WORK/bm/alos/embed.gguf" ALOS_EMBED_THREADS=4
 export HOME_REAL="$HOME"
 say "starting Alice in terminal mode (${RAMGB} GB Mac). The first answer can take a little while: my language core is read from the stick the first time."
+stage_trace "model resolved; handing off to init"
 /bin/bash "$WORK/init"
 RC=$?
 if [ "$RC" = 0 ]; then say "Alice stopped."
