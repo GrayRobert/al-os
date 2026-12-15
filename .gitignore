@@ -11,3 +11,5 @@ initramfs-*
 .loader-test.conf
 build/
 stage/
+__pycache__/
+*.pyc
