@@ -10,6 +10,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let statusItem = NSTextField(labelWithString: "")
     private var picker: NSSegmentedControl!
     private var browseOpen = false
+    private var didStart = false
     private var quitting = false
     private var quitAttempt = 0
     private var quitSent = false
@@ -18,6 +19,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     var integrationFixture: (page: Page, output: String)?
     var lifecycleFixture = false
     private var hasFixture: Bool { lifecycleFixture || integrationFixture != nil }
+    private var fixtureReady = false
     private var fixtureRendered = false
     private var fixtureReplied = false
     private var fixtureSnapshotStarted = false
@@ -25,6 +27,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 #endif
 
     func applicationDidFinishLaunching(_ note: Notification) {
+        guard !didStart else { return }
+        didStart = true
 #if FIXTURE_READER
         if !lifecycleFixture { buildWindow() }
 #else
@@ -137,6 +141,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             guard let self = self, !line.trimmingCharacters(in: .whitespaces).isEmpty else { return }
             if self.quitting && line == "  [alice*] I saved my skills to the stick." {
                 self.saveConfirmed = true
+#if FIXTURE_READER
+                if self.hasFixture { fputs("fixture: got engine save acknowledgement\n", stderr) }
+#endif
             }
             self.chat.append(line, role: .system)
         }
@@ -169,13 +176,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Window staging layout: ALOSDATA/mac/Alice.app. Never search other volumes for a launcher.
         let mac = Bundle.main.bundleURL.deletingLastPathComponent()
         guard mac.lastPathComponent == "mac" else {
+#if FIXTURE_READER
+            if hasFixture { fputs("fixture launch failed: app is not in the staged mac folder\n", stderr); exit(1) }
+#endif
             statusItem.stringValue = "Open Alice.app from the stick's mac folder."
             return
         }
         let stickRoot = mac.deletingLastPathComponent()
+#if FIXTURE_READER
+        bridge.traceFixture = hasFixture
+#endif
         do {
             try bridge.start(stickRoot: stickRoot)
+#if FIXTURE_READER
+            if hasFixture {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 25) { [weak self] in
+                    guard let self = self, !self.fixtureReady else { return }
+                    let lock = stickRoot.appendingPathComponent("ALOS-window-session.lock").path
+                    let held = FileManager.default.fileExists(atPath: lock)
+                    fputs("fixture startup stopped: no READY in 25s (launcher pending: \(self.bridge.isRunning), lock present: \(held))\n", stderr)
+                    exit(1)
+                }
+            }
+#endif
         } catch {
+#if FIXTURE_READER
+            if hasFixture { fputs("fixture launch failed: \(error.localizedDescription)\n", stderr); exit(1) }
+#endif
             chat.append("I could not start my engine: \(error.localizedDescription)", role: .system)
             statusItem.stringValue = "engine failed to start"
         }
@@ -188,6 +215,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             statusItem.stringValue = "Ready"
 #if FIXTURE_READER
             if hasFixture {
+                fixtureReady = true
+                fputs("fixture: got engine READY\n", stderr)
                 chat.append("Show me the fixture reader.", role: .user)
                 bridge.sendUser("Show me the fixture reader.")
             }
@@ -203,6 +232,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if hasFixture {
                 guard body == "Fixture engine reply verified." else { exit(1) }
                 fixtureReplied = true
+                fputs("fixture: got synthetic engine reply\n", stderr)
                 statusItem.stringValue = "Ready | local fixture"
                 if lifecycleFixture { NSApp.terminate(nil) }
                 else { captureFixtureWhenReady() }
