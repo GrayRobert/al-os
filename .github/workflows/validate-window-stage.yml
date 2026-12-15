@@ -1,0 +1,32 @@
+name: Validate isolated Mac window staging
+on:
+  push:
+    branches: [mac-ui]
+    paths:
+      - '.github/workflows/validate-window-stage.yml'
+      - 'mac/**'
+      - 'src/**'
+      - 'tests/mac/window-integration.sh'
+permissions:
+  contents: read
+jobs:
+  stage:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - run: sh build-mem.sh && sh build-llama-mac.sh
+      - name: Stage and verify a new filesystem copy
+        run: |
+          tmp=$(mktemp -d)
+          trap 'rm -rf "$tmp"' EXIT
+          mkdir "$tmp/dest"
+          sh mac/pack.sh "$tmp/terminal" --version v0.0-window-ci
+          shasum -a 256 "$tmp/terminal/alice" "$tmp/terminal/mac/SHA256SUMS" > "$tmp/source.sha256"
+          sh mac/app/stage-window-pack.sh "$tmp/terminal" "$tmp/dest"
+          shasum -a 256 -c "$tmp/source.sha256"
+          sh "$tmp/dest/ALOSDATA/alice" --verify
