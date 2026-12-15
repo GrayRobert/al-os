@@ -1,0 +1,29 @@
+name: Validate offline Mac app lifecycle
+on:
+  push:
+    branches: [mac-ui]
+    paths:
+      - '.github/workflows/validate-window-lifecycle.yml'
+      - 'mac/**'
+      - 'src/**'
+      - 'tests/mac/window-integration.sh'
+permissions:
+  contents: read
+jobs:
+  lifecycle:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Mac terminal components
+        run: |
+          brew list cmake >/dev/null 2>&1 || brew install cmake
+          sh build-mem.sh
+          sh build-llama-mac.sh
+      - name: Verify real app save, launcher reap and stdout EOF without capturing an image
+        timeout-minutes: 10
+        run: sh tests/mac/window-integration.sh --lifecycle
