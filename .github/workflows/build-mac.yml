@@ -26,6 +26,34 @@ jobs:
       - name: pack and test
         timeout-minutes: 15
         run: sh tests/mac/ci-test.sh
+      - name: window app: build and security-test against local fixtures
+        timeout-minutes: 20
+        run: |
+          sh mac/app/build-app.sh build/app
+          AL_TEST_FIXTURES=1 build/app/Alice.app/Contents/MacOS/Alice --selftest
+          echo '127.0.0.1 fixture-one.test fixture-two.test' | sudo tee -a /etc/hosts
+          python3 tests/mac/fixture_server.py --port 8791 --log /tmp/fixlog &
+          echo $! > /tmp/fix.pid
+          sleep 1
+          sh mac/app/run-tests.sh http://fixture-one.test:8791 http://fixture-two.test:8791 /tmp/fixlog
+          kill $(cat /tmp/fix.pid) || true
+      - name: window app: rendered snapshot of a fixture page
+        timeout-minutes: 5
+        run: |
+          python3 tests/mac/fixture_server.py --port 8792 --log /tmp/fixlog2 &
+          FIXPID=$!
+          sleep 1
+          AL_TEST_FIXTURES=1 AL_TEST_FIXTURE_HOSTS=fixture-one.test,fixture-two.test \
+            build/app/Alice.app/Contents/MacOS/Alice --snapshot build/reader-snapshot.png http://fixture-one.test:8792/plain || true
+          kill $FIXPID || true
+          test -f build/reader-snapshot.png && file build/reader-snapshot.png || echo 'snapshot not produced (headless runner); flagged, not fatal'
+      - name: upload snapshot
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reader-snapshot-${{ matrix.os }}
+          path: build/reader-snapshot.png
+          if-no-files-found: ignore
       - name: pack for release
         run: sh mac/pack.sh build/alice-mac --version "${GITHUB_REF_NAME}"
       - uses: actions/upload-artifact@v4
