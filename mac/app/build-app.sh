@@ -1,10 +1,15 @@
 #!/bin/sh
 # Builds Alice.app from mac/app/*.swift with the command-line Swift toolchain (no Xcode project).
 # The bundle is ad-hoc signed, like the other Mac programs in mac/pack.sh.
-# Usage: sh mac/app/build-app.sh OUTDIR     -> OUTDIR/Alice.app
+# Usage: sh mac/app/build-app.sh OUTDIR [--fixtures]     -> OUTDIR/Alice.app
 set -eu
 cd "$(dirname "$0")/../.."; REPO=$(pwd)
 OUT=$1; mkdir -p "$OUT"
+case "${2:-}" in
+  '') set -- ;;
+  --fixtures) set -- -D FIXTURE_READER ;;
+  *) echo "Unknown build option: $2" >&2; exit 2 ;;
+esac
 APP="$OUT/Alice.app"
 rm -rf "$APP"; mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 
@@ -29,7 +34,7 @@ PLIST
 cp mac/content-rules.json "$APP/Contents/Resources/content-rules.json"
 
 echo "compiling AliceUI..."
-swiftc -D FIXTURE_READER -O -target arm64-apple-macosx13.0 \
+swiftc "$@" -O -target arm64-apple-macosx13.0 \
   -o "$APP/Contents/MacOS/Alice" \
   mac/app/main.swift mac/app/AppDelegate.swift mac/app/ChatView.swift \
   mac/app/ReaderView.swift mac/app/EngineBridge.swift mac/app/Reader.swift \
