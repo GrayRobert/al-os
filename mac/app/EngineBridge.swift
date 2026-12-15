@@ -27,7 +27,7 @@ final class EngineBridge {
         process.environment = env
         process.standardInput = toEngine
         process.standardOutput = fromEngine
-        process.standardError = fromEngine
+        process.standardError = FileHandle.nullDevice
         process.terminationHandler = { [weak self] p in
             DispatchQueue.main.async { self?.onExit(p.terminationStatus) }
         }
@@ -47,7 +47,7 @@ final class EngineBridge {
         buffer.append(data)
         while let newline = buffer.firstIndex(of: 0x0a) {
             let line = buffer.prefix(upTo: newline)
-            buffer = buffer.dropFirst(newline + 1)
+            buffer.removeSubrange(...newline)
             var text = String(decoding: line, as: UTF8.self)
             if text.hasSuffix("\r") { text.removeLast() }
             DispatchQueue.main.async { self.route(text) }
