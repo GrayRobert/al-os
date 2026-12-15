@@ -86,10 +86,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.chat.append("Alice stopped (status \(status)). Eject the stick before you pull it out.", role: .system)
             self?.chat.setReady(false)
         }
-        reader.onHumanNavigate = { [weak self] url in
-            // A clicked link is the human naming a host: fetch it through the reader.
-            self?.openPage(url: url, browseID: nil)
-        }
+
     }
 
     private func startEngine() {
