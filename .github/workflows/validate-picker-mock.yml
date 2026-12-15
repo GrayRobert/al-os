@@ -1,0 +1,21 @@
+name: Validate offline model picker mock
+on:
+  push:
+    branches: [mac-ui]
+    paths:
+      - '.github/workflows/validate-picker-mock.yml'
+      - 'mac/app/mock/**'
+      - 'mac/app/run-picker-mock.sh'
+permissions:
+  contents: read
+jobs:
+  picker:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: sh mac/app/run-picker-mock.sh
