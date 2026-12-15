@@ -44,8 +44,8 @@ jobs:
           build/app/Alice.app/Contents/MacOS/Alice --snapshot build/reader-snapshot.png tests/mac/reader-plain.html
           test -s build/reader-snapshot.png
           file build/reader-snapshot.png
-      - name: upload snapshot
-        if: always()
+      - name: upload snapshot (private repository only)
+        if: always() && github.event.repository.private == true
         uses: actions/upload-artifact@v4
         with:
           name: reader-snapshot-${{ matrix.os }}
