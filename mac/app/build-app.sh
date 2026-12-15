@@ -29,7 +29,7 @@ PLIST
 cp mac/content-rules.json "$APP/Contents/Resources/content-rules.json"
 
 echo "compiling AliceUI..."
-swiftc -O -target arm64-apple-macosx13.0 \
+swiftc -D FIXTURE_READER -O -target arm64-apple-macosx13.0 \
   -o "$APP/Contents/MacOS/Alice" \
   mac/app/main.swift mac/app/AppDelegate.swift mac/app/ChatView.swift \
   mac/app/ReaderView.swift mac/app/EngineBridge.swift mac/app/Reader.swift \
