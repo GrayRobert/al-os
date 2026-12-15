@@ -76,10 +76,10 @@ So v1 is a guarded text-fetch-and-render reader, and the web view never loads a 
   https and the exact same host, at most 3 hops, otherwise the load stops and the window answers
   ERR naming the host that tried to widen the path. That mirrors the plain fetch path, which
   never follows redirects; Alice may then ask for the new address through the Gate.
-- The returned HTML is sanitised: script, iframe, frame, object, embed, link, meta http-equiv,
-  base, audio/video sources, srcset and inline url() references are removed, and relative links
-  are absolutised. The sanitised page is rendered with loadHTMLString, so the web view has no
-  remote base URL at all.
+- The returned HTML is never rendered. The reader extracts the page's text and links, escapes
+  every byte of it, and constructs the document the window shows from its own fixed template
+  (headings, paragraphs, a links section with absolutised addresses). The constructed page is
+  rendered with loadHTMLString, so the web view has no remote base URL at all.
 - The web view is quarantined: JavaScript disabled, data store non-persistent, no autofill, no
   script message handlers, no user scripts. Its navigation delegate refuses every request except
   the local render; a link the human clicks is resolved to an absolute https URL and goes back
@@ -90,8 +90,10 @@ So v1 is a guarded text-fetch-and-render reader, and the web view never loads a 
   backstop, not the enforcement: if the SDK rejects any rule the build fails and the rule set is
   fixed, never thinned to get a green build.
 
-Result: exactly one TLS connection per approved page, to the approved host only; no subresources,
-no nested documents, no speculative DNS or preconnect, nothing persisted. A page that needs
+Result, as designed: the fetcher issues one request per approved page (redirect hops counted and
+capped), to the approved host only; no subresources, no nested documents, no speculative DNS or
+preconnect, nothing persisted. The fixture tests in mac/BROWSER-ACCEPTANCE.md measure what
+actually leaves the machine; until they run on the CI Mac these are expectations, not promises. A page that needs
 scripts to show its text answers "the page had no readable text" and Alice can fall back to
 DO fetch. Deliberate, and revisited only with Rob.
 
