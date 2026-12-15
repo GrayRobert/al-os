@@ -35,7 +35,7 @@ func fetchSync(_ urlString: String) -> (Result<Page, ReaderError>, [String]) {
     clearLog()
     let sem = DispatchSemaphore(value: 0)
     var out: Result<Page, ReaderError>!
-    reader.fetch(URL(string: urlString)!) { result in out = result; sem.signal() }
+    reader.fetch(URL(string: urlString)!, config: config) { result in out = result; sem.signal() }
     if sem.wait(timeout: .now() + 35) == .timedOut {
         return (.failure(.fetchFailed("test timed out")), logLines())
     }
@@ -117,8 +117,10 @@ run {
     }
 }
 
-// 8. plain http is refused with the default (real) config
+// 8. plain http is refused by default, even in the fixture binary with the selftest env set.
 run {
+    setenv("AL_TEST_FIXTURES", "1", 1)
+    defer { unsetenv("AL_TEST_FIXTURES") }
     let sem = DispatchSemaphore(value: 0)
     var out: Result<Page, ReaderError>!
     reader.fetch(URL(string: "\(base1)/plain")!, config: .default) { result in out = result; sem.signal() }
