@@ -7,7 +7,7 @@ cd "$(dirname "$0")/../.."; REPO=$(pwd)
 BASE1=$1; BASE2=$2; LOG=$3
 BIN=$(mktemp -d /tmp/reader-tests.XXXXXX)/run-tests
 echo "compiling reader tests..."
-swiftc -O -target arm64-apple-macosx13.0 -o "$BIN" \
+swiftc -D FIXTURE_READER -O -target arm64-apple-macosx13.0 -o "$BIN" \
   mac/app/tests/main.swift mac/app/Reader.swift mac/app/ReaderView.swift \
   -framework Cocoa -framework WebKit
 CONTENT_RULES="$REPO/mac/content-rules.json" "$BIN" "$BASE1" "$BASE2" "$LOG"
