@@ -1,11 +1,15 @@
 #!/bin/sh
-# Native acceptance; use --lifecycle for no window, screen capture or image permissions.
+# Native acceptance: --bridge runs the real bridge and launcher without AppKit.
 # A supplied scratch output directory selects the original full-window visual fixture.
 set -eu
 [ "$(uname)" = Darwin ] || exit 2
 REPO=$(cd "$(dirname "$0")/../.." && pwd -P)
 [ "$#" -eq 1 ] || exit 2
-if [ "$1" = --lifecycle ]; then MODE=lifecycle; OUT=; else MODE=visual; OUT=$(cd "$1" && pwd -P); fi
+case "$1" in
+    --bridge) MODE=bridge ;;
+    --lifecycle) MODE=lifecycle ;;
+    *) MODE=visual; OUT=$(cd "$1" && pwd -P) ;;
+esac
 T=$(mktemp -d /tmp/alos-window.XXXXXX)
 trap 'rm -rf "$T"' EXIT
 BASE=$T/terminal
@@ -16,7 +20,13 @@ P=$T/ALOSDATA
 ( cd "$BASE" && find . -type f | LC_ALL=C sort | while IFS= read -r f; do shasum -a 256 "$f"; done ) > "$T/old-after"
 cmp "$T/old-before" "$T/old-after"
 # The fixture binary is for CI only, replacing the production copy on this fake stick only.
-sh "$REPO/mac/app/build-app.sh" "$P/mac" --fixtures
+if [ "$MODE" = bridge ]; then
+    echo 'building Foundation-only engine bridge fixture'
+    swiftc -D FIXTURE_READER -o "$T/bridge-fixture" \
+        "$REPO/mac/app/bridge-fixture/main.swift" "$REPO/mac/app/EngineBridge.swift" "$REPO/mac/app/Reader.swift"
+else
+    sh "$REPO/mac/app/build-app.sh" "$P/mac" --fixtures
+fi
 cat > "$P/mac/bin/llama-completion" <<'STUB'
 #!/bin/sh
 for arg do
@@ -54,19 +64,22 @@ if [ -e "$LOCK" ] || [ -L "$LOCK" ] || [ -e "$P/mem" ] || [ -e "$P/al" ]; then
     echo 'fresh fixture volume unexpectedly already has session state'; ls -la "$P"; exit 1
 fi
 echo 'positive fixture: fresh staged volume, no lock, memory, or saved skills'
-if [ "$MODE" = lifecycle ]; then
-    set -- --window-lifecycle-fixture
-else
-    rm -f "$OUT/full-window-fixture.png"
-    set -- --window-fixture "$OUT/full-window-fixture.png" "$REPO/tests/mac/reader-plain.html"
-fi
-AL_TEST_RAMGB=16 AL_NOWARM=1 AL_AUTOSLEEP=0 "$P/mac/Alice.app/Contents/MacOS/Alice" "$@" > "$T/app.log" 2>&1 || {
-    cat "$T/app.log"
+APP="$P/mac/Alice.app/Contents/MacOS/Alice"
+case "$MODE" in
+    bridge) set -- "$T/bridge-fixture" "$P" ;;
+    lifecycle) set -- "$APP" --window-lifecycle-fixture ;;
+    visual)
+        rm -f "$OUT/full-window-fixture.png"
+        set -- "$APP" --window-fixture "$OUT/full-window-fixture.png" "$REPO/tests/mac/reader-plain.html" ;;
+esac
+rc=0
+AL_TEST_RAMGB=16 AL_NOWARM=1 AL_AUTOSLEEP=0 \
+    python3 "$REPO/tests/mac/run-window-fixture-bounded.py" "$T/app.log" "$@" || rc=$?
+if [ "$rc" -ne 0 ]; then
     ls -la "$P"
     if [ -d "$LOCK" ]; then echo 'positive fixture lock is still present'; fi
-    exit 1
-}
-cat "$T/app.log"
+    exit "$rc"
+fi
 grep -Fx 'fixture confirmed save, launcher reap and stdout EOF' "$T/app.log"
 if [ "$MODE" = visual ]; then test -s "$OUT/full-window-fixture.png"; fi
 test ! -e "$P/ALOS-window-session.lock"
