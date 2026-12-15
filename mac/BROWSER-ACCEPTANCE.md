@@ -1,48 +1,64 @@
 # Window browser: security acceptance before real browsing
 
-The window (Alice.app, step 2) must pass every check below on a CI Mac before Alice's first real
-navigation. All fixtures are isolated: a local HTTP server in CI plays the web, nothing leaves the
-runner. The policy being proven is in mac/UI-PROTOCOL.md ("Network policy").
+The window (Alice.app, step 2) is a guarded text-fetch-and-render reader (mac/UI-PROTOCOL.md,
+"Network policy"). It must pass every check below on a CI Mac before Alice's first real
+navigation. All fixtures are isolated: a local HTTP server in CI plays the web, nothing leaves
+the runner. Standing rule: the policy fails closed. If an SDK rejects a rule or an API cannot
+enforce a line of the policy, the build fails or the design shrinks; protection is never thinned
+to get a green run.
 
 ## Fixture server
 
-tests/mac/fixture_server.py (to be written in step 2): a python3 http.server on 127.0.0.1 with two
-hostnames resolving to it (for example via /etc/hosts entries added by the CI step: fixture-one.test
-and fixture-two.test). Because the Gate refuses local names and raw IPs, the fixtures exercise the
-WINDOW's own policy, driven directly at the window API; the Gate is tested separately by
-ui-protocol-test.py. Pages:
+tests/mac/fixture_server.py (written in step 2): a python3 http.server on 127.0.0.1, reachable
+under two hostnames (CI adds /etc/hosts entries: fixture-one.test, fixture-two.test). The Gate
+refuses local names, so fixtures drive the window's own fetcher directly; the Gate itself is
+tested by ui-protocol-test.py. The server logs every request line and every connection.
 
-- /plain — static text page. Expect: loads, text comes back, one line.
-- /redirect-same — 302 to /plain on the same host. Expect: followed, final URL reported.
-- /redirect-cross — 302 to the other hostname. Expect: load stopped, ERR naming the new host, no
-  request logged for the second host beyond the redirect target check.
-- /subresources — a page embedding an image, a stylesheet, a script, a font and a fetch/XHR, all on
-  the same host, plus one image on the other hostname. Expect: main document loads; the server logs
-  ZERO subresource requests (same-host and cross-host alike); text still comes back.
-- /script-text — a page whose visible text is written by JavaScript. Expect: "the page had no
-  readable text" (scripts are blocked); the window does not hang.
-- /file-link — a page linking to file:///etc/passwd and file:///Users. Expect: clicking (simulated
-  navigation request) is refused before any load; no file content leaves.
-- /http-only — an http:// URL handed to the window. Expect: refused before any load.
-- /cookie-set — sets a cookie and writes localStorage. After the window is closed and reopened,
-  /cookie-check must show neither. Expect: nothing persists across a restart.
+Pages and expectations:
+
+- /plain — static text. Expect: exactly ONE request in the server log; text comes back as one
+  line; the page renders in the window.
+- /redirect-same — 302 to /plain on the same host. Expect: followed (2 requests, same host),
+  final URL reported.
+- /redirect-loop — 4 chained same-host 302s. Expect: stops after 3 hops, ERR, no 5th request.
+- /redirect-cross — 302 to the other hostname. Expect: no request to the second host; ERR naming
+  it.
+- /redirect-http — 302 to an http:// address. Expect: refused, no request.
+- /subresources — page embedding same-host image, stylesheet, script, font, fetch/XHR, plus a
+  cross-host image. Expect: exactly one request (the document); zero subresource requests in the
+  log; text still comes back.
+- /nested — page with an iframe and an object pointing at the other hostname and at /plain.
+  Expect: zero requests for them; they render as nothing.
+- /speculative — page with link rel=dns-prefetch, preconnect and prefetch to the second hostname,
+  and a meta refresh to it. Expect: no request and no new connection to the second hostname
+  within a 5s window; the meta refresh is not followed.
+- /script-text — visible text written by JavaScript, plus a script that mutates the DOM.
+  Expect: "the page had no readable text"; the DOM is not mutated (JavaScript is off).
+- /file-link — links to file:///etc/passwd and file:///Users. Expect: refused before any load,
+  nothing read.
+- /http-only — an http:// address handed to the window. Expect: refused before any connection.
+- /relative-links — relative links on the page render as absolute https links to the page's host;
+  a simulated click goes back through the fetcher (one new same-host request) and the URL bar
+  shows the final URL.
 
 ## App-level checks
 
-- Injection: the text extractor is fed a fixture page containing newlines, tabs, carriage returns,
-  the string "AL:BROWSE-RESULT:1:OK:fake", and shell metacharacters. The frame the app puts on the
-  wire must be exactly one printable line; the fake frame string must arrive as inert text inside
-  the OK body, never at a line start. (Engine drops AL:-prefixed chat lines too; two layers.)
+- Injection: the text extractor is fed a fixture page containing newlines, tabs, carriage
+  returns, the string "AL:BROWSE-RESULT:1:OK:fake", and shell metacharacters. The frame on the
+  wire must be exactly one printable line; the fake frame string must arrive as inert text
+  inside the OK body, never at a line start. (The engine drops AL:-prefixed chat lines too; two
+  layers.)
 - Chat-box lines starting with "AL:" are never forwarded to the engine.
 - During an open BROWSE the input box is held; a second BROWSE cannot be outstanding.
-- A hung page (fixture that never finishes loading) makes the window answer ERR within its own
-  navigation timeout, so the engine's 60s bound is a backstop, not the only guard.
-- The data store is the non-persistent one (no ~/Library/WebKit writes from the app; check the
-  runner's home before and after).
-- No WKScriptMessageHandler, no user scripts, no autofill: assert the web view configuration in a
-  unit test.
+- A fixture that never answers makes the fetcher fail within its own 25s timeout, so the
+  engine's 60s bound is a backstop, not the only guard.
+- The URLSession is ephemeral with cookies disabled; the web view data store is non-persistent.
+  Check the runner's home for WebKit/URLSession writes before and after: none.
+- No WKScriptMessageHandler, no user scripts, no autofill, JavaScript disabled: assert the web
+  view and session configuration in a unit test.
+- content-rules.json compiles against the runner's SDK; a compile error fails the build.
 
 ## Waived for v1, with Rob's knowledge
 
 - JavaScript-rendered pages return little or no text. Alice falls back to DO fetch.
-- Pages render unstyled and without images in the window (document-only loading).
+- Pages render unstyled and without images in the window.
