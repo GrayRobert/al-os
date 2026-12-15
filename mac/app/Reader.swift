@@ -6,11 +6,24 @@ import Foundation
 // mac/UI-PROTOCOL.md). Failures are final: there is no fallback load.
 
 struct ReaderConfig {
-    // Test injection only. The real app uses the defaults: https only, every host Gate-approved
-    // upstream. The fixture tests set allowPlainHTTP and allowedHosts to stand in for that.
+    // Test injection only. The default accepts no network destination.
+    // The fixture build explicitly selects the CI loopback aliases.
     var allowPlainHTTP = false
     var allowedHosts: [String] = []
     static let `default` = ReaderConfig()
+    static let fixtures = ReaderConfig(allowPlainHTTP: true, allowedHosts: ["fixture-one.test", "fixture-two.test"])
+
+    // This branch is local-fixture-only. Hostnames are mapped to loopback by CI.
+    func accepts(_ url: URL) -> Bool {
+        guard url.user == nil, url.password == nil else { return false }
+#if FIXTURE_READER
+        return allowPlainHTTP && url.scheme == "http" &&
+            Self.fixtures.allowedHosts.contains(url.host ?? "") &&
+            [8791, 8792].contains(url.port ?? 0)
+#else
+        return false
+#endif
+    }
 }
 
 struct Page {
@@ -57,7 +70,7 @@ final class RedirectGuard: NSObject, URLSessionTaskDelegate {
     }
 
     func schemeOK(_ url: URL) -> Bool {
-        url.scheme == "https" || (config.allowPlainHTTP && url.scheme == "http")
+        config.accepts(url)
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask,
@@ -69,14 +82,13 @@ final class RedirectGuard: NSObject, URLSessionTaskDelegate {
         guard let url = request.url, let host = url.host else { completionHandler(nil); return }
         // Only an exact-host redirect on an allowed scheme is followed. Anything else stops the
         // load; the error path reports which host tried to widen the path.
-        guard schemeOK(url), host == lastHost else { completionHandler(nil); return }
+        guard schemeOK(url), host == lastHost,
+              url.scheme == response.url?.scheme, url.port == response.url?.port else { completionHandler(nil); return }
         completionHandler(request)
     }
 }
 
 final class Reader {
-    var redirectError: ReaderError?
-
     func fetch(_ url: URL, config: ReaderConfig = .default,
                completion: @escaping (Result<Page, ReaderError>) -> Void) {
         guard let scheme = url.scheme, let host = url.host, !host.isEmpty else {
@@ -89,10 +101,15 @@ final class Reader {
         if !config.allowedHosts.isEmpty && !config.allowedHosts.contains(host) {
             completion(.failure(.hostNotApproved(host))); return
         }
+        guard config.accepts(url) else {
+            completion(.failure(.hostNotApproved(host))); return
+        }
         let sessionConfig = URLSessionConfiguration.ephemeral
         sessionConfig.httpCookieStorage = nil
         sessionConfig.httpShouldSetCookies = false
         sessionConfig.urlCache = nil
+        sessionConfig.urlCredentialStorage = nil
+        sessionConfig.timeoutIntervalForResource = 25
         sessionConfig.timeoutIntervalForRequest = 25
         sessionConfig.httpAdditionalHeaders = ["User-Agent": "AL-OS guarded reader"]
         let session = URLSession(configuration: sessionConfig, delegate: guard_, delegateQueue: nil)
@@ -262,14 +279,15 @@ func renderDocument(for page: Page) -> String {
     for p in page.paragraphs { body += "<p>\(escapeHTML(p))</p>\n" }
     if !page.links.isEmpty {
         body += "<h2>Links on this page</h2>\n<ul>\n"
-        for (text, url) in page.links {
-            body += "<li><a href=\"\(escapeHTML(url.absoluteString))\">\(escapeHTML(text))</a></li>\n"
+        for (text, _) in page.links {
+            body += "<li>\(escapeHTML(text))</li>\n"
         }
         body += "</ul>\n"
     }
     return """
     <!DOCTYPE html>
     <html><head><meta charset="utf-8">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
     <style>
       body { font: 15px/1.5 -apple-system, sans-serif; margin: 24px; color: #1d1d1f; max-width: 46em; }
       h1 { font-size: 22px; } h2 { font-size: 15px; margin-top: 28px; color: #6e6e73; }
