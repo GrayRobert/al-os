@@ -1,10 +1,11 @@
 #!/bin/sh
-# Later native acceptance; run only with CI-built Mac terminal binaries and WindowServer.
-# Writes fixture artefacts to the supplied scratch directory; never touches a mounted stick.
+# Native acceptance; use --lifecycle for no window, screen capture or image permissions.
+# A supplied scratch output directory selects the original full-window visual fixture.
 set -eu
 [ "$(uname)" = Darwin ] || exit 2
 REPO=$(cd "$(dirname "$0")/../.." && pwd -P)
-OUT=$(cd "$1" && pwd -P)
+[ "$#" -eq 1 ] || exit 2
+if [ "$1" = --lifecycle ]; then MODE=lifecycle; OUT=; else MODE=visual; OUT=$(cd "$1" && pwd -P); fi
 T=$(mktemp -d /tmp/alos-window.XXXXXX)
 trap 'rm -rf "$T"' EXIT
 BASE=$T/terminal
@@ -35,12 +36,21 @@ find /tmp -maxdepth 1 -name 'alos-staged.??????' -type d | LC_ALL=C sort > "$T/s
 mkdir "$P/ALOS-window-session.lock"
 if sh "$P/alice" </dev/null; then exit 1; else [ "$?" -eq 73 ]; fi
 rmdir "$P/ALOS-window-session.lock"
-rm -f "$OUT/full-window-fixture.png"
-AL_TEST_RAMGB=16 AL_NOWARM=1 AL_AUTOSLEEP=0 "$P/mac/Alice.app/Contents/MacOS/Alice" \
-    --window-fixture "$OUT/full-window-fixture.png" "$REPO/tests/mac/reader-plain.html"
-test -s "$OUT/full-window-fixture.png"
+if [ "$MODE" = lifecycle ]; then
+    set -- --window-lifecycle-fixture
+else
+    rm -f "$OUT/full-window-fixture.png"
+    set -- --window-fixture "$OUT/full-window-fixture.png" "$REPO/tests/mac/reader-plain.html"
+fi
+AL_TEST_RAMGB=16 AL_NOWARM=1 AL_AUTOSLEEP=0 "$P/mac/Alice.app/Contents/MacOS/Alice" "$@" > "$T/app.log" 2>&1 || {
+    cat "$T/app.log"; exit 1
+}
+cat "$T/app.log"
+grep -Fx 'fixture confirmed save, launcher reap and stdout EOF' "$T/app.log"
+if [ "$MODE" = visual ]; then test -s "$OUT/full-window-fixture.png"; fi
 test ! -e "$P/ALOS-window-session.lock"
-test -f "$P/al/current" && test -f "$P/al/gens/0/skills/reverse.sh"
+test -f "$P/al/current"
+test -f "$P/al/gens/0/skills/reverse.sh"
 python3 - "$P/mem/mem.db" <<'PYDB'
 import sqlite3, sys
 from pathlib import Path
