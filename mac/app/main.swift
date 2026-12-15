@@ -84,6 +84,19 @@ if let flag = CommandLine.arguments.firstIndex(of: "--snapshot") {
 
 let app = NSApplication.shared
 let delegate = AppDelegate()
+let lifecycleRequested = CommandLine.arguments.contains("--window-lifecycle-fixture")
+if lifecycleRequested {
+#if FIXTURE_READER
+    guard CommandLine.arguments.count == 2 else { exit(2) }
+    delegate.lifecycleFixture = true
+    DispatchQueue.main.asyncAfter(deadline: .now() + 75) {
+        fputs("window lifecycle fixture timed out\n", stderr); exit(1)
+    }
+#else
+    print("window lifecycle test is only available in the fixture build")
+    exit(2)
+#endif
+}
 if let flag = CommandLine.arguments.firstIndex(of: "--window-fixture") {
 #if FIXTURE_READER
     guard CommandLine.arguments.count == flag + 3,
@@ -100,6 +113,6 @@ if let flag = CommandLine.arguments.firstIndex(of: "--window-fixture") {
 #endif
 }
 app.delegate = delegate
-app.setActivationPolicy(.regular)
-app.activate(ignoringOtherApps: true)
+app.setActivationPolicy(lifecycleRequested ? .accessory : .regular)
+if !lifecycleRequested { app.activate(ignoringOtherApps: true) }
 app.run()
