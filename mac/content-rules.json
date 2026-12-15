@@ -4,9 +4,10 @@
     "trigger": {
       "url-filter": ".*",
       "resource-type": [
-        "script",
+        "child-document",
         "image",
         "style-sheet",
+        "script",
         "font",
         "raw",
         "svg-document",
@@ -15,7 +16,6 @@
         "ping",
         "fetch",
         "websocket",
-        "beacon",
         "csp-report",
         "other"
       ]
