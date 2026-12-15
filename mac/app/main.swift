@@ -4,8 +4,7 @@ import WebKit
 // Entry point. Modes:
 //   (no args)            the window
 //   --selftest           stick-layout sanity, no window; exits 0 or 1
-//   --snapshot OUT.png URL   render one page through the reader and save a PNG (CI visual evidence).
-//                      Only compiled fixture destinations can be fetched.
+//   --snapshot OUT.png FIXTURE.html   render local fixture bytes, with no HTTP (fixture build only).
 
 if CommandLine.arguments.contains("--selftest") {
     // Keep this dependency-free: it also runs on the CI runner before any stick exists.
@@ -25,50 +24,57 @@ if CommandLine.arguments.contains("--selftest") {
     exit(0)
 }
 
-if let flag = CommandLine.arguments.firstIndex(of: "--snapshot"),
-   CommandLine.arguments.count > flag + 2 {
+if let flag = CommandLine.arguments.firstIndex(of: "--snapshot") {
 #if FIXTURE_READER
-    let out = CommandLine.arguments[flag + 1]
-    let urlString = CommandLine.arguments[flag + 2]
-    guard let url = URL(string: urlString) else { print("bad URL"); exit(1) }
+    guard CommandLine.arguments.count == flag + 3 else {
+        print("usage: --snapshot OUT.png FIXTURE.html"); exit(2)
+    }
+    let out = URL(fileURLWithPath: CommandLine.arguments[flag + 1])
+    let fixture = URL(fileURLWithPath: CommandLine.arguments[flag + 2])
+    guard let html = try? String(contentsOf: fixture, encoding: .utf8) else {
+        print("could not read the local UTF-8 fixture"); exit(1)
+    }
+    // Metadata only. ReaderView still constructs its own document with no remote base URL.
+    let fixtureSource = URL(string: "https://fixture-one.test/plain")!
+    let page = extractHTML(html, finalURL: fixtureSource)
+    guard !page.paragraphs.isEmpty else { print("fixture contained no readable text"); exit(1) }
+
     let app = NSApplication.shared
     app.setActivationPolicy(.accessory)
     let readerView = ReaderView()
-    readerView.webView.frame = NSRect(x: 0, y: 0, width: 900, height: 700)
-    Reader().fetch(url, config: .fixtures) { result in
-        DispatchQueue.main.async {
-            switch result {
-            case .success(let page):
-                readerView.show(page: page)
-            case .failure(let error):
-                print("fixture fetch failed: \(error.description)"); exit(1)
+    let frame = NSRect(x: 0, y: 0, width: 900, height: 700)
+    let host = NSWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
+    host.contentView = readerView.webView
+    host.orderFrontRegardless()
+    readerView.onFixtureRender = { error in
+        if let error = error {
+            print("fixture render failed: \(error.localizedDescription)"); exit(1)
+        }
+        let config = WKSnapshotConfiguration()
+        config.rect = readerView.webView.bounds
+        readerView.webView.takeSnapshot(with: config) { image, error in
+            guard let image = image,
+                  let tiff = image.tiffRepresentation,
+                  let rep = NSBitmapImageRep(data: tiff),
+                  let png = rep.representation(using: .png, properties: [:]), !png.isEmpty else {
+                print("snapshot failed: \(error?.localizedDescription ?? "no image")"); exit(1)
             }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
-                guard readerView.rulesReady else {
-                    print("reader rules not ready: \(readerView.rulesError ?? "unknown")"); exit(1)
-                }
-                let config = WKSnapshotConfiguration()
-                config.rect = readerView.webView.bounds
-                readerView.webView.takeSnapshot(with: config) { image, error in
-                    guard let image = image,
-                          let tiff = image.tiffRepresentation,
-                          let rep = NSBitmapImageRep(data: tiff),
-                          let png = rep.representation(using: .png, properties: [:]) else {
-                        print("snapshot failed: \(error?.localizedDescription ?? "no image")"); exit(1)
-                    }
-                    do {
-                        try png.write(to: URL(fileURLWithPath: out))
-                        print("snapshot written: \(out)")
-                        exit(0)
-                    } catch {
-                        print("snapshot write failed: \(error.localizedDescription)"); exit(1)
-                    }
-                }
+            do {
+                try png.write(to: out, options: .atomic)
+                print("snapshot written: \(out.path)")
+                exit(0)
+            } catch {
+                print("snapshot write failed: \(error.localizedDescription)"); exit(1)
             }
         }
     }
-    app.run()
-    exit(0)
+    readerView.show(page: page)
+    DispatchQueue.main.asyncAfter(deadline: .now() + 20) {
+        print("fixture render/snapshot timed out: \(readerView.rulesError ?? "no completion")")
+        exit(1)
+    }
+    withExtendedLifetime(host) { app.run() }
+    exit(1)
 #else
     print("snapshot is only available in the fixture build")
     exit(2)
