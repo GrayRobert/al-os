@@ -42,7 +42,7 @@ mkdir -p "$P/vault"
 printf 'fake vault canary\n' > "$P/vault/vault.bin"
 shasum -a 256 "$P/vault/vault.bin" "$P/mac/model/brain-00001-of-00002.gguf" > "$T/canaries"
 ( cd "$P/mac" && { shasum -a 256 ../alice ../alice-engine ../Alice.command; find bin shim init alos-embed alos-extract embed.gguf sandbox.sb.in cores version -type f | LC_ALL=C sort | while IFS= read -r f; do shasum -a 256 "$f"; done; } > SHA256SUMS )
-find /tmp -maxdepth 1 -name 'alos-staged.??????' -type d | LC_ALL=C sort > "$T/scratch-before"
+find /private/tmp -maxdepth 1 -name 'alos-staged.??????' -type d | LC_ALL=C sort > "$T/scratch-before"
 # Separate the held-lock negative from the newly staged positive stick.
 # Copy the exact packaged entry point; no engine job should be spawned in this probe.
 PROBE=$T/held-lock-probe
@@ -66,7 +66,15 @@ fi
 echo 'positive fixture: fresh staged volume, no lock, memory, or saved skills'
 APP="$P/mac/Alice.app/Contents/MacOS/Alice"
 case "$MODE" in
-    bridge) set -- "$T/bridge-fixture" "$P" ;;
+    bridge)
+        # Keep matched inputs but never let the direct control create session state on the bridge stick.
+        mkdir "$T/direct"
+        /usr/bin/ditto "$P" "$T/direct/ALOSDATA"
+        direct_rc=0
+        python3 "$REPO/tests/mac/run-window-fixture-bounded.py" "$T/direct.log" \
+            python3 "$REPO/tests/mac/direct-launcher-readiness.py" "$T/direct/ALOSDATA" || direct_rc=$?
+        echo "matched direct pipe control exit: $direct_rc"
+        set -- "$T/bridge-fixture" "$P" ;;
     lifecycle) set -- "$APP" --window-lifecycle-fixture ;;
     visual)
         rm -f "$OUT/full-window-fixture.png"
@@ -81,6 +89,7 @@ if [ "$rc" -ne 0 ]; then
     exit "$rc"
 fi
 grep -Fx 'fixture confirmed save, launcher reap and stdout EOF' "$T/app.log"
+if [ "$MODE" = bridge ]; then test "$direct_rc" -eq 0; fi
 if [ "$MODE" = visual ]; then test -s "$OUT/full-window-fixture.png"; fi
 test ! -e "$P/ALOS-window-session.lock"
 test -f "$P/al/current"
@@ -94,5 +103,5 @@ with sqlite3.connect(Path(sys.argv[1]).as_uri() + "?mode=ro", uri=True) as db:
                       ("Show me the fixture reader.",)).fetchone()[0] >= 1
 PYDB
 shasum -a 256 -c "$T/canaries"
-find /tmp -maxdepth 1 -name 'alos-staged.??????' -type d | LC_ALL=C sort > "$T/scratch-after"
+find /private/tmp -maxdepth 1 -name 'alos-staged.??????' -type d | LC_ALL=C sort > "$T/scratch-after"
 cmp "$T/scratch-before" "$T/scratch-after"
