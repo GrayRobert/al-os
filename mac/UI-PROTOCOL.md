@@ -57,38 +57,43 @@ Window side (must be built and verified in step 2, before any real browsing):
   two layers, because a hostile page could try to talk the human into pasting one.)
 - One browse at a time: chat input is held until the open BROWSE is answered.
 
-## Network policy: what the window may load
+## Network policy: the window is a guarded reader
 
 The Gate approves only the URL Alice asked for, and only its text comes back to her. A real
-browser makes many more requests than the one that was approved: server redirects, page-script
-redirects, stylesheets, scripts, images, fonts, beacons, fetches. The rule for v1 is the strict
-one: the window is a reader, not a general browser.
+browser makes many more requests than the one that was approved, and two of those cannot be
+stopped with public WebKit API while the web view loads remote pages directly:
 
-- The window loads the main document ONLY. A content rule list (mac/content-rules.json) blocks
-  every subresource type: scripts, images, stylesheets, fonts, media, fetches, beacons, popups.
-  No background request leaves the machine, so permitted network access cannot grow past the one
-  Gate-approved host. A page that needs scripts to show its text will answer "the page had no
-  readable text"; Alice can then fall back to DO fetch. Deliberate, and revisited only with Rob.
-- Every main-frame navigation is checked, not just the first: https only. file:// and every other
-  scheme are refused by the window before any load starts, so web content can never reach local
-  files.
-- A redirect to another host stops the load and the window answers ERR naming the new host. This
-  mirrors the plain fetch path, which never follows redirects. Alice may then ask for the new
-  address, which puts it through the Gate like any other request.
-- A same-host https redirect is followed and the final URL is reported back with the page text.
-- A link the human clicks is the human naming a host, which the Gate has always allowed; the same
-  https and redirect rules apply, and the window shows the current URL at all times. Alice-initiated
-  navigation stays Gate-checked.
+- WebKit pre-connects to the server before the navigation policy check runs
+  (bugs.webkit.org 204992), so even a refused navigation has already touched the network.
+- Pages can still trigger DNS lookups for arbitrary hosts with <link rel=dns-prefetch>; the
+  privacy-invasive kinds were removed from macOS WebKit in 2025 but the standard tag remains
+  (bugs.webkit.org 285744), and content rules do not govern it.
 
-Isolation rules, so no web content reaches files, credentials or control frames:
-- The web view's data store is non-persistent: cookies, storage and cache live only while the
-  window is open. Nothing from a page survives the session or reaches the stick.
-- No autofill, no password suggestions, no script message handlers, no user scripts: there is no
-  bridge from page JavaScript into the app, and the app's secrets (vault password, API key) are
-  never handed to the web view.
-- The only thing that crosses from the page to the engine is extracted text, sent as exactly one
-  line with all control characters stripped, capped in length. Page content can never write a
-  control frame.
+So v1 is a guarded text-fetch-and-render reader, and the web view never loads a remote URL:
+
+- The app fetches the Gate-approved URL itself (URLSession, https only, ephemeral session, no
+  cookie storage, 25s timeout, one request). Redirects are handled one hop at a time by the app:
+  https and the exact same host, at most 3 hops, otherwise the load stops and the window answers
+  ERR naming the host that tried to widen the path. That mirrors the plain fetch path, which
+  never follows redirects; Alice may then ask for the new address through the Gate.
+- The returned HTML is sanitised: script, iframe, frame, object, embed, link, meta http-equiv,
+  base, audio/video sources, srcset and inline url() references are removed, and relative links
+  are absolutised. The sanitised page is rendered with loadHTMLString, so the web view has no
+  remote base URL at all.
+- The web view is quarantined: JavaScript disabled, data store non-persistent, no autofill, no
+  script message handlers, no user scripts. Its navigation delegate refuses every request except
+  the local render; a link the human clicks is resolved to an absolute https URL and goes back
+  through the app fetcher as a human-named host (which the Gate has always allowed), with the
+  current URL always visible.
+- A compiled content rule list (mac/content-rules.json, child-document and every subresource
+  type blocked) stays attached as a second layer, in case a load path is ever missed. It is a
+  backstop, not the enforcement: if the SDK rejects any rule the build fails and the rule set is
+  fixed, never thinned to get a green build.
+
+Result: exactly one TLS connection per approved page, to the approved host only; no subresources,
+no nested documents, no speculative DNS or preconnect, nothing persisted. A page that needs
+scripts to show its text answers "the page had no readable text" and Alice can fall back to
+DO fetch. Deliberate, and revisited only with Rob.
 
 The fixtures that prove these rules, and the check-off list for step 2, live in
 mac/BROWSER-ACCEPTANCE.md. Real browsing waits until every line there passes on a CI Mac.
