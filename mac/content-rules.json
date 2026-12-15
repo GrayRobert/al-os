@@ -1,0 +1,24 @@
+[
+  {
+    "action": { "type": "block" },
+    "trigger": {
+      "url-filter": ".*",
+      "resource-type": [
+        "script",
+        "image",
+        "style-sheet",
+        "font",
+        "raw",
+        "svg-document",
+        "media",
+        "popup",
+        "ping",
+        "fetch",
+        "websocket",
+        "beacon",
+        "csp-report",
+        "other"
+      ]
+    }
+  }
+]
