@@ -10,16 +10,62 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let statusItem = NSTextField(labelWithString: "")
     private var picker: NSSegmentedControl!
     private var browseOpen = false
+    private var quitting = false
+    private var quitAttempt = 0
+    private var quitSent = false
+    private var saveConfirmed = false
+#if FIXTURE_READER
+    var integrationFixture: (page: Page, output: String)?
+    private var fixtureRendered = false
+    private var fixtureReplied = false
+    private var fixtureSnapshotStarted = false
+    private var fixtureSnapshotSaved = false
+#endif
 
     func applicationDidFinishLaunching(_ note: Notification) {
         buildWindow()
         wireUp()
+#if FIXTURE_READER
+        if let fixture = integrationFixture {
+            reader.onFixtureRender = { [weak self] error in
+                if let error = error { fputs("fixture render failed: \(error.localizedDescription)\n", stderr); exit(1) }
+                self?.fixtureRendered = true
+                self?.captureFixtureWhenReady()
+            }
+            reader.show(page: fixture.page)
+        }
+#endif
         startEngine()
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
 
-    func applicationWillTerminate(_ note: Notification) { bridge.stop() }
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard bridge.isRunning else { return .terminateNow }
+        if quitting { return .terminateLater }
+        quitting = true
+        quitAttempt += 1
+        let attempt = quitAttempt
+        chat.setReady(false)
+        statusItem.stringValue = "Saving and stopping..."
+        sendQuitIfReady()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 30) { [weak self] in
+            guard let self = self, self.quitting, self.quitAttempt == attempt else { return }
+            self.quitting = false
+            self.statusItem.stringValue = "Still running. Do not eject the stick."
+#if FIXTURE_READER
+            if self.integrationFixture != nil { exit(1) }
+#endif
+            sender.reply(toApplicationShouldTerminate: false)
+        }
+        return .terminateLater
+    }
+
+    private func sendQuitIfReady() {
+        guard quitting, !browseOpen, !quitSent else { return }
+        quitSent = true
+        bridge.sendUser("!kill")
+    }
 
     private func buildWindow() {
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1100, height: 720),
@@ -39,7 +85,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         readerColumn.spacing = 4
         readerColumn.edgeInsets = NSEdgeInsets(top: 8, left: 4, bottom: 8, right: 8)
 
-        let split = NSSplitView(frame: window.contentView!.bounds)
+        var splitFrame = window.contentView!.bounds
+        splitFrame.origin.y += 24
+        splitFrame.size.height -= 24
+        let split = NSSplitView(frame: splitFrame)
         split.isVertical = true
         split.dividerStyle = .thin
         split.addSubview(chatColumn)
@@ -48,8 +97,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         window.contentView!.addSubview(split)
 
         statusItem.font = .systemFont(ofSize: 11)
-        statusItem.textColor = .tertiaryLabelColor
-        statusItem.frame = NSRect(x: 10, y: 2, width: 700, height: 16)
+        statusItem.textColor = .secondaryLabelColor
+        statusItem.frame = NSRect(x: 10, y: 4, width: 700, height: 16)
         statusItem.autoresizingMask = [.width]
         window.contentView!.addSubview(statusItem, positioned: .below, relativeTo: split)
 
@@ -80,19 +129,40 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         bridge.onFrame = { [weak self] name, body in self?.handleFrame(name, body) }
         bridge.onDisplay = { [weak self] line in
             guard let self = self, !line.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+            if self.quitting && line == "  [alice*] I saved my skills to the stick." {
+                self.saveConfirmed = true
+            }
             self.chat.append(line, role: .system)
         }
         bridge.onExit = { [weak self] status in
-            self?.chat.append("Alice stopped (status \(status)). Eject the stick before you pull it out.", role: .system)
+            let message = status == 0 ? "Alice stopped. Eject the stick before you pull it out." :
+                "Alice stopped with status \(status). I could not verify a clean save."
+            self?.chat.append(message, role: .system)
             self?.chat.setReady(false)
+            guard let self = self else { return }
+#if FIXTURE_READER
+            if self.integrationFixture != nil {
+                if status != 0 || !self.saveConfirmed || !self.fixtureSnapshotSaved { exit(1) }
+                print("fixture engine stopped cleanly")
+                exit(0)
+            }
+#endif
+            if self.quitting {
+                self.quitting = false
+                NSApp.reply(toApplicationShouldTerminate: status == 0 && self.saveConfirmed)
+            }
         }
 
     }
 
     private func startEngine() {
-        // The app sits on the stick; the engine launcher is next to the bundle.
-        let stickRoot = Bundle.main.bundleURL
-            .deletingLastPathComponent()   // Alice.app/
+        // Window staging layout: ALOSDATA/mac/Alice.app. Never search other volumes for a launcher.
+        let mac = Bundle.main.bundleURL.deletingLastPathComponent()
+        guard mac.lastPathComponent == "mac" else {
+            statusItem.stringValue = "Open Alice.app from the stick's mac folder."
+            return
+        }
+        let stickRoot = mac.deletingLastPathComponent()
         do {
             try bridge.start(stickRoot: stickRoot)
         } catch {
@@ -105,14 +175,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         switch name {
         case "READY":
             chat.setReady(true)
-            statusItem.stringValue = "ready"
+            statusItem.stringValue = "Ready"
+#if FIXTURE_READER
+            if integrationFixture != nil {
+                chat.append("Show me the fixture reader.", role: .user)
+                bridge.sendUser("Show me the fixture reader.")
+            }
+#endif
         case "SAY":
             chat.append(body, role: .system)
         case "STATUS":
             statusItem.stringValue = body
         case "REPLY":
             chat.append(body, role: .alice)
-            statusItem.stringValue = ""
+            statusItem.stringValue = "Ready"
+#if FIXTURE_READER
+            if integrationFixture != nil {
+                guard body == "Fixture engine reply verified." else { exit(1) }
+                fixtureReplied = true
+                statusItem.stringValue = "Ready | local fixture"
+                captureFixtureWhenReady()
+            }
+#endif
         case "BROWSE":
             // body is "<id> <url>"; one browse at a time, chat input held until answered
             let parts = body.split(separator: " ", maxSplits: 1)
@@ -127,6 +211,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             chat.append(body, role: .system)
         }
     }
+
+#if FIXTURE_READER
+    private func captureFixtureWhenReady() {
+        guard let fixture = integrationFixture, fixtureRendered, fixtureReplied, !fixtureSnapshotStarted else { return }
+        fixtureSnapshotStarted = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+            guard let self = self else { exit(1) }
+            self.window.displayIfNeeded()
+            let capture = Process()
+            capture.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
+            capture.arguments = ["-x", "-o", "-l", String(self.window.windowNumber), fixture.output]
+            capture.terminationHandler = { process in
+                DispatchQueue.main.async {
+                    guard process.terminationStatus == 0,
+                          let bytes = try? Data(contentsOf: URL(fileURLWithPath: fixture.output)),
+                          bytes.starts(with: [137, 80, 78, 71, 13, 10, 26, 10]) else { exit(1) }
+                    self.fixtureSnapshotSaved = true
+                    print("full-window fixture screenshot captured")
+                    NSApp.terminate(nil)
+                }
+            }
+            do { try capture.run() } catch { exit(1) }
+        }
+    }
+#endif
 
     private func openPage(url: URL, browseID: String?) {
         statusItem.stringValue = "reading \(url.host ?? url.absoluteString)..."
@@ -150,7 +259,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
                 if browseID != nil {
                     self.browseOpen = false
-                    self.chat.setReady(true)
+                    if !self.quitting { self.chat.setReady(true) }
+                    self.sendQuitIfReady()
                 }
             }
         }
