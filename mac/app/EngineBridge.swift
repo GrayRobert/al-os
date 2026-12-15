@@ -14,6 +14,12 @@ final class EngineBridge {
     var onFrame: (_ name: String, _ body: String) -> Void = { _, _ in }
     var onDisplay: (_ text: String) -> Void = { _ in }
     var onExit: (_ status: Int32) -> Void = { _ in }
+#if FIXTURE_READER
+    var traceFixture = false
+    private func trace(_ message: String) {
+        if traceFixture { fputs("fixture bridge: \(message)\n", stderr) }
+    }
+#endif
 
     func start(stickRoot: URL) throws {
         let launcher = stickRoot.resolvingSymlinksInPath().appendingPathComponent("alice")
@@ -35,9 +41,16 @@ final class EngineBridge {
         process.environment = env
         process.standardInput = toEngine
         process.standardOutput = fromEngine
+#if FIXTURE_READER
+        process.standardError = traceFixture ? FileHandle.standardError : FileHandle.nullDevice
+#else
         process.standardError = FileHandle.nullDevice
+#endif
         process.terminationHandler = { [weak self] p in
             DispatchQueue.main.async {
+#if FIXTURE_READER
+                self?.trace("launcher exited with status \(p.terminationStatus)")
+#endif
                 self?.exitStatus = p.terminationStatus
                 self?.finishIfDrained()
             }
@@ -47,6 +60,9 @@ final class EngineBridge {
             if data.isEmpty {
                 handle.readabilityHandler = nil
                 DispatchQueue.main.async {
+#if FIXTURE_READER
+                    self?.trace("stdout EOF")
+#endif
                     self?.outputClosed = true
                     self?.finishIfDrained()
                 }
@@ -56,6 +72,9 @@ final class EngineBridge {
         }
         try process.run()
         self.process = process
+#if FIXTURE_READER
+        trace("started launcher (pid \(process.processIdentifier))")
+#endif
     }
 
     private func ingest(_ data: Data) {
