@@ -1,0 +1,20 @@
+name: Probe Alice bridge durability only
+on:
+  push:
+    branches: ['ci/alice-bridge-durability']
+permissions:
+  contents: read
+jobs:
+  bridge:
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build fixture prerequisites
+        run: |
+          brew list cmake >/dev/null 2>&1 || brew install cmake
+          sh build-mem.sh
+          sh build-llama-mac.sh
+      - name: Foundation bridge durability, then optional direct diagnostic
+        timeout-minutes: 10
+        run: sh tests/mac/window-integration.sh --bridge-with-raw
