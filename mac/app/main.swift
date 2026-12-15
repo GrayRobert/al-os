@@ -5,16 +5,7 @@ import WebKit
 //   (no args)            the window
 //   --selftest           stick-layout sanity, no window; exits 0 or 1
 //   --snapshot OUT.png URL   render one page through the reader and save a PNG (CI visual evidence).
-//                      AL_TEST_FIXTURES=1 lets the snapshot and selftest read plain-http fixture hosts.
-
-func fixtureConfig() -> ReaderConfig {
-    if ProcessInfo.processInfo.environment["AL_TEST_FIXTURES"] == "1" {
-        let hosts = (ProcessInfo.processInfo.environment["AL_TEST_FIXTURE_HOSTS"] ?? "")
-            .split(separator: ",").map(String.init)
-        return ReaderConfig(allowPlainHTTP: true, allowedHosts: hosts)
-    }
-    return .default
-}
+//                      Only compiled fixture destinations can be fetched.
 
 if CommandLine.arguments.contains("--selftest") {
     // Keep this dependency-free: it also runs on the CI runner before any stick exists.
@@ -41,15 +32,18 @@ if let flag = CommandLine.arguments.firstIndex(of: "--snapshot"),
     app.setActivationPolicy(.accessory)
     let readerView = ReaderView()
     readerView.webView.frame = NSRect(x: 0, y: 0, width: 900, height: 700)
-    Reader().fetch(url, config: fixtureConfig()) { result in
+    Reader().fetch(url, config: .fixtures) { result in
         DispatchQueue.main.async {
             switch result {
             case .success(let page):
                 readerView.show(page: page)
             case .failure(let error):
-                readerView.showMessage(error.description)
+                print("fixture fetch failed: \(error.description)"); exit(1)
             }
             DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
+                guard readerView.rulesReady else {
+                    print("reader rules not ready: \(readerView.rulesError ?? "unknown")"); exit(1)
+                }
                 let config = WKSnapshotConfiguration()
                 config.rect = readerView.webView.bounds
                 readerView.webView.takeSnapshot(with: config) { image, error in
