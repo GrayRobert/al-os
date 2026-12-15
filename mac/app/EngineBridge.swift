@@ -16,6 +16,7 @@ final class EngineBridge {
     var onExit: (_ status: Int32) -> Void = { _ in }
 #if FIXTURE_READER
     var traceFixture = false
+    private var tracedFirstBytes = false
     private func trace(_ message: String) {
         if traceFixture { fputs("fixture bridge: \(message)\n", stderr) }
     }
@@ -33,6 +34,7 @@ final class EngineBridge {
         process.arguments = [launcher.path]
         var env = ["HOME": NSHomeDirectory(), "PATH": "/usr/bin:/bin:/usr/sbin:/sbin"]
 #if FIXTURE_READER
+        if traceFixture { env["AL_WINDOW_FIXTURE_TRACE"] = "1" }
         for key in ["AL_TEST_RAMGB", "AL_NOWARM", "AL_AUTOSLEEP"] {
             env[key] = ProcessInfo.processInfo.environment[key]
         }
@@ -68,6 +70,12 @@ final class EngineBridge {
                 }
                 return
             }
+#if FIXTURE_READER
+            if let self = self, self.traceFixture, !self.tracedFirstBytes {
+                self.tracedFirstBytes = true
+                self.trace("first stdout chunk (\(data.count) bytes received)")
+            }
+#endif
             self?.ingest(data)
         }
         try process.run()
