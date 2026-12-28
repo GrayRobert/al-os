@@ -37,6 +37,15 @@ jobs:
           sleep 1
           sh mac/app/run-tests.sh http://fixture-one.test:8791 http://fixture-two.test:8791 /tmp/fixlog
           kill $(cat /tmp/fix.pid) || true
+      - name: Real startup through the staged launcher and the production bridge (no AppKit)
+        timeout-minutes: 12
+        run: sh tests/mac/window-integration.sh --bridge
+      - name: Full window with the real engine, captured
+        timeout-minutes: 12
+        run: |
+          mkdir -p "$RUNNER_TEMP/window"
+          sh tests/mac/window-integration.sh "$RUNNER_TEMP/window"
+          python3 tests/mac/window-capture-report.py "$RUNNER_TEMP/window/full-window-fixture.png"
       - name: "Window app: rendered snapshot of a fixture page"
         timeout-minutes: 5
         run: |

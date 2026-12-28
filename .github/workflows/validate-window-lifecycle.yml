@@ -1,17 +1,10 @@
 name: Validate offline Mac bridge lifecycle
 # One macOS job: build once, then the real startup path through the staged launcher (no AppKit),
 # then the whole window with the real engine, captured. macos-latest is the arm64 hosted runner.
+# The startup and window-capture steps now live in build-mac, which reliably gets a hosted
+# runner; this workflow could not acquire one and was cancelled on the queue repeatedly.
 on:
-  push:
-    branches: [mac-ui]
-    paths:
-      - '.github/workflows/validate-window-lifecycle.yml'
-      - 'mac/**'
-      - 'src/**'
-      - 'tests/mac/window-integration.sh'
-      - 'tests/mac/window-capture-report.py'
-      - 'tests/mac/run-window-fixture-bounded.py'
-      - 'tests/mac/direct-launcher-readiness.py'
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
