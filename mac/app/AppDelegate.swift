@@ -334,6 +334,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
     }
+#endif
 
     private func openPage(url: URL, browseID: String?) {
         statusItem.stringValue = "reading \(url.host ?? url.absoluteString)..."
