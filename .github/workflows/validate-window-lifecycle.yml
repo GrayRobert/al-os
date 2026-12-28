@@ -1,4 +1,6 @@
 name: Validate offline Mac bridge lifecycle
+# One macOS job: build once, then the real startup path through the staged launcher (no AppKit),
+# then the whole window with the real engine, captured. macos-latest is the arm64 hosted runner.
 on:
   push:
     branches: [mac-ui]
@@ -7,18 +9,15 @@ on:
       - 'mac/**'
       - 'src/**'
       - 'tests/mac/window-integration.sh'
+      - 'tests/mac/window-capture-report.py'
       - 'tests/mac/run-window-fixture-bounded.py'
       - 'tests/mac/direct-launcher-readiness.py'
 permissions:
   contents: read
 jobs:
   lifecycle:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-15, macos-latest]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 40
+    runs-on: macos-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - name: Build Mac terminal components
@@ -26,6 +25,19 @@ jobs:
           brew list cmake >/dev/null 2>&1 || brew install cmake
           sh build-mem.sh
           sh build-llama-mac.sh
-      - name: Verify real bridge save, launcher reap and stdout EOF without AppKit
-        timeout-minutes: 10
+      - name: Real startup through the staged launcher and the production bridge (no AppKit)
+        timeout-minutes: 12
         run: sh tests/mac/window-integration.sh --bridge
+      - name: Full window with the real engine, captured
+        timeout-minutes: 12
+        run: |
+          mkdir -p "$RUNNER_TEMP/window"
+          sh tests/mac/window-integration.sh "$RUNNER_TEMP/window"
+          python3 tests/mac/window-capture-report.py "$RUNNER_TEMP/window/full-window-fixture.png"
+      - name: Upload the window capture (private repository, or when the capture flag is set)
+        if: always() && (github.event.repository.private == true || vars.AL_WINDOW_CAPTURE == '1')
+        uses: actions/upload-artifact@v4
+        with:
+          name: full-window-capture
+          path: ${{ runner.temp }}/window/full-window-fixture.png
+          if-no-files-found: ignore

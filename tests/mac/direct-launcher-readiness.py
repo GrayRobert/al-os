@@ -22,7 +22,7 @@ with subprocess.Popen(
     try:
         with selectors.DefaultSelector() as sel:
             sel.register(proc.stdout, selectors.EVENT_READ)
-            deadline = started + 22
+            deadline = started + float(os.environ.get("AL_FIXTURE_READY_TIMEOUT", "22"))
             while now() < deadline:
                 for key, _ in sel.select(.1):
                     data = os.read(key.fd, 65536)

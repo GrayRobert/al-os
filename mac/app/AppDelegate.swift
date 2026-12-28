@@ -24,6 +24,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var fixtureReplied = false
     private var fixtureSnapshotStarted = false
     private var fixtureSnapshotSaved = false
+    private var launchUptime: TimeInterval = 0
 #endif
 
     func applicationDidFinishLaunching(_ note: Notification) {
@@ -185,16 +186,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let stickRoot = mac.deletingLastPathComponent()
 #if FIXTURE_READER
         bridge.traceFixture = hasFixture
+        launchUptime = ProcessInfo.processInfo.systemUptime
 #endif
         do {
             try bridge.start(stickRoot: stickRoot)
 #if FIXTURE_READER
             if hasFixture {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 25) { [weak self] in
+                let readyLimit = TimeInterval(ProcessInfo.processInfo.environment["AL_FIXTURE_READY_TIMEOUT"] ?? "") ?? 240
+                DispatchQueue.main.asyncAfter(deadline: .now() + readyLimit) { [weak self] in
                     guard let self = self, !self.fixtureReady else { return }
                     let lock = stickRoot.appendingPathComponent("ALOS-window-session.lock").path
                     let held = FileManager.default.fileExists(atPath: lock)
-                    fputs("fixture startup stopped: no READY in 25s (launcher pending: \(self.bridge.isRunning), lock present: \(held))\n", stderr)
+                    fputs("fixture startup stopped: no READY in \(Int(readyLimit))s (launcher pending: \(self.bridge.isRunning), lock present: \(held))\n", stderr)
                     exit(1)
                 }
             }
@@ -216,7 +219,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 #if FIXTURE_READER
             if hasFixture {
                 fixtureReady = true
-                fputs("fixture: got engine READY\n", stderr)
+                fputs(String(format: "fixture: got engine READY in %.2fs\n",
+                             ProcessInfo.processInfo.systemUptime - launchUptime), stderr)
                 chat.append("Show me the fixture reader.", role: .user)
                 bridge.sendUser("Show me the fixture reader.")
             }

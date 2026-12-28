@@ -8,7 +8,7 @@ import sys
 import time
 
 
-DEADLINE_SECONDS = 65
+DEADLINE_SECONDS = int(os.environ.get("AL_FIXTURE_DEADLINE", "65"))
 
 
 def run(log):

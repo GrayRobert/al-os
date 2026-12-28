@@ -623,6 +623,7 @@ if [ -n "$DATA" ] && [ -x "$MEMBIN" ]; then
   [ -f $DATA/mem/policy/current/params ] && export ALMEM_POLICY=$DATA/mem/policy/current/params
   export ALMEM_EXTRACT_CMD=$BOOTMEDIA/alos/alos-extract LLAMA MODEL
   if $MEMBIN check >$ALT/memcheck.txt 2>&1 || ! [ -f $ALMEM_DB ]; then
+    say "memory: opening my memory file on the stick. The first run on a new stick takes longer, up to about a minute."
     MEM=1; $MEMBIN session >/dev/null 2>&1
     MS=$($MEMBIN stats 2>/dev/null | tail -1); say "long-term memory ready: $(printf '%s' "$MS" | awk '{print $2}') episodes, $(printf '%s' "$MS" | awk '{for(i=1;i<=NF;i++) if($i=="facts"){print $(i+1);exit}}') facts"
   else

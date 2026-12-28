@@ -71,7 +71,8 @@ case "$MODE" in
         mkdir "$T/direct"
         /usr/bin/ditto "$P" "$T/direct/ALOSDATA"
         direct_rc=0
-        python3 "$REPO/tests/mac/run-window-fixture-bounded.py" "$T/direct.log" \
+        AL_FIXTURE_DEADLINE=240 AL_FIXTURE_READY_TIMEOUT=240 \
+            python3 "$REPO/tests/mac/run-window-fixture-bounded.py" "$T/direct.log" \
             python3 "$REPO/tests/mac/direct-launcher-readiness.py" "$T/direct/ALOSDATA" || direct_rc=$?
         echo "matched direct pipe control exit: $direct_rc"
         set -- "$T/bridge-fixture" "$P" ;;
@@ -81,7 +82,8 @@ case "$MODE" in
         set -- "$APP" --window-fixture "$OUT/full-window-fixture.png" "$REPO/tests/mac/reader-plain.html" ;;
 esac
 rc=0
-AL_TEST_RAMGB=16 AL_NOWARM=1 AL_AUTOSLEEP=0 \
+# The first memory probe runs the real embedder, which takes about 40 s cold on a hosted runner.
+AL_TEST_RAMGB=16 AL_NOWARM=1 AL_AUTOSLEEP=0 AL_FIXTURE_DEADLINE=240 AL_FIXTURE_READY_TIMEOUT=240 \
     python3 "$REPO/tests/mac/run-window-fixture-bounded.py" "$T/app.log" "$@" || rc=$?
 if [ "$rc" -ne 0 ]; then
     ls -la "$P"

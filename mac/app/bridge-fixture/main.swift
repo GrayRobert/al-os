@@ -10,7 +10,9 @@ let lock = root.appendingPathComponent("ALOS-window-session.lock").path
 let bridge = EngineBridge()
 bridge.traceFixture = true
 var phase = "READY"
-var phaseStart = ProcessInfo.processInfo.systemUptime
+let started = ProcessInfo.processInfo.systemUptime
+var phaseStart = started
+let readyLimit = TimeInterval(ProcessInfo.processInfo.environment["AL_FIXTURE_READY_TIMEOUT"] ?? "") ?? 240
 var save = false
 var finished = false
 var startupMessages = 0
@@ -25,6 +27,7 @@ bridge.onFrame = { name, text in
     switch name {
     case "READY":
         guard phase == "READY", FileManager.default.fileExists(atPath: lock) else { fail("unexpected READY or missing session lock") }
+        note(String(format: "READY in %.2fs", ProcessInfo.processInfo.systemUptime - started))
         enter("synthetic reply")
         bridge.sendUser("Show me the fixture reader.")
     case "REPLY":
@@ -63,7 +66,7 @@ note("starting Foundation-only engine bridge")
 do { try bridge.start(stickRoot: root) }
 catch { fail("failed to start staged launcher: \(error.localizedDescription)") }
 while !finished {
-    let limit: TimeInterval = phase == "save, reap and EOF" ? 28 : 15
+    let limit: TimeInterval = phase == "save, reap and EOF" ? 28 : readyLimit
     if ProcessInfo.processInfo.systemUptime - phaseStart > limit {
         fail("deadline for \(phase) (pending \(bridge.isRunning), lock present \(FileManager.default.fileExists(atPath: lock)))")
     }

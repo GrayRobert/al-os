@@ -1,12 +1,8 @@
 name: Validate isolated Mac window staging
+# Staging is already exercised inside Validate offline Mac bridge lifecycle (window-integration.sh
+# stages a fresh copy and checks every checksum), so this only runs when asked.
 on:
-  push:
-    branches: [mac-ui]
-    paths:
-      - '.github/workflows/validate-window-stage.yml'
-      - 'mac/**'
-      - 'src/**'
-      - 'tests/mac/window-integration.sh'
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
