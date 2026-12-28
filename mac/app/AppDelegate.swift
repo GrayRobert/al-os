@@ -1,4 +1,5 @@
 import Cocoa
+import WebKit
 
 // The window: chat on the left, the reader on the right, model picker in the toolbar.
 final class AppDelegate: NSObject, NSApplicationDelegate {
@@ -40,6 +41,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let fixture = integrationFixture {
             reader.onFixtureRender = { [weak self] error in
                 if let error = error { fputs("fixture render failed: \(error.localizedDescription)\n", stderr); exit(1) }
+                fputs("fixture: reader rendered\n", stderr)
                 self?.fixtureRendered = true
                 self?.captureFixtureWhenReady()
             }
@@ -267,23 +269,71 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
             guard let self = self else { exit(1) }
             self.window.displayIfNeeded()
-            let capture = Process()
-            capture.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
-            capture.arguments = ["-x", "-o", "-l", String(self.window.windowNumber), fixture.output]
-            capture.terminationHandler = { process in
-                DispatchQueue.main.async {
-                    guard process.terminationStatus == 0,
-                          let bytes = try? Data(contentsOf: URL(fileURLWithPath: fixture.output)),
-                          bytes.starts(with: [137, 80, 78, 71, 13, 10, 26, 10]) else { exit(1) }
-                    self.fixtureSnapshotSaved = true
-                    print("full-window fixture screenshot captured")
-                    NSApp.terminate(nil)
-                }
+            fputs("fixture: rendering the window in process\n", stderr)
+            var finished = false
+            DispatchQueue.main.asyncAfter(deadline: .now() + 20) {
+                guard !finished else { return }
+                fputs("fixture window render timed out\n", stderr)
+                exit(1)
             }
-            do { try capture.run() } catch { exit(1) }
+            self.renderWindow(to: fixture.output) { error in
+                finished = true
+                if let error = error {
+                    fputs("fixture window render failed: \(error.localizedDescription)\n", stderr)
+                    exit(1)
+                }
+                guard let bytes = try? Data(contentsOf: URL(fileURLWithPath: fixture.output)),
+                      bytes.starts(with: [137, 80, 78, 71, 13, 10, 26, 10]) else { exit(1) }
+                self.fixtureSnapshotSaved = true
+                print("full-window fixture screenshot captured")
+                fflush(stdout)
+                NSApp.terminate(nil)
+            }
         }
     }
-#endif
+
+    // Screen capture needs a Screen Recording grant that a CI runner has nobody to approve, and
+    // /usr/sbin/screencapture simply hung there. Draw the window's own view tree instead and paste
+    // the reader's WebKit snapshot into its frame, which needs no permission at all.
+    private func renderWindow(to path: String, done: @escaping (Error?) -> Void) {
+        guard let content = window.contentView else {
+            done(NSError(domain: "ALOS", code: 1, userInfo: [NSLocalizedDescriptionKey: "no window content"]))
+            return
+        }
+        let root = content.superview ?? content
+        guard let rep = root.bitmapImageRepForCachingDisplay(in: root.bounds) else {
+            done(NSError(domain: "ALOS", code: 2, userInfo: [NSLocalizedDescriptionKey: "no bitmap for the window"]))
+            return
+        }
+        root.cacheDisplay(in: root.bounds, to: rep)
+        let web = reader.webView
+        let frame = root.convert(web.convert(web.bounds, to: nil), from: nil)
+        web.takeSnapshot(with: WKSnapshotConfiguration()) { image, error in
+            if let image = image {
+                if let context = NSGraphicsContext(bitmapImageRep: rep) {
+                    NSGraphicsContext.saveGraphicsState()
+                    NSGraphicsContext.current = context
+                    image.draw(in: frame)
+                    NSGraphicsContext.restoreGraphicsState()
+                }
+            } else if error != nil {
+                fputs("fixture: the reader snapshot failed, keeping the rest of the window\n", stderr)
+            }
+            fputs(String(format: "fixture: window image %dx%d, reader at %.0f,%.0f %.0fx%.0f\n",
+                         rep.pixelsWide, rep.pixelsHigh, frame.origin.x, frame.origin.y,
+                         frame.size.width, frame.size.height), stderr)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                done(NSError(domain: "ALOS", code: 3, userInfo: [NSLocalizedDescriptionKey: "could not encode the window"]))
+                return
+            }
+            do {
+                try png.write(to: URL(fileURLWithPath: path), options: .atomic)
+                done(nil)
+            } catch {
+                done(error)
+            }
+        }
+    }
 
     private func openPage(url: URL, browseID: String?) {
         statusItem.stringValue = "reading \(url.host ?? url.absoluteString)..."
