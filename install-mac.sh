@@ -30,7 +30,18 @@ rm -rf "$VOL/mac.new"; mkdir -p "$VOL/mac.new" && cp -R "$TMP/mac/." "$VOL/mac.n
 mkdir -p "$VOL/mac.new/model"; [ -d "$VOL/mac/model" ] && cp -R "$VOL/mac/model/." "$VOL/mac.new/model/" 2>/dev/null
 rm -rf "$VOL/mac.old"; [ -d "$VOL/mac" ] && mv "$VOL/mac" "$VOL/mac.old"
 mv "$VOL/mac.new" "$VOL/mac" && cp "$TMP/alice" "$TMP/Alice.command" "$VOL/" && chmod +x "$VOL/alice" "$VOL/Alice.command"
+# A window pack installs the lock-holding launcher as alice and keeps the real launcher beside it.
+if [ -f "$TMP/alice-engine" ]; then
+  cp "$TMP/alice-engine" "$VOL/" && chmod +x "$VOL/alice-engine" || die "could not copy alice-engine to $VOL"
+else
+  rm -f "$VOL/alice-engine"
+fi
 rm -rf "$VOL/mac.old"; sync
 ( cd "$VOL/mac" && shasum -a 256 -c SHA256SUMS >/dev/null 2>&1 ) && echo "Copied and checked." || die "copied, but the checksums on the stick do not match. Run it again."
-echo "Done. Terminal mode is on $VOL. Plug this stick into an Apple Silicon Mac and run:  $VOL/alice"
+if [ -d "$VOL/mac/Alice.app" ]; then
+  echo "Done. AL-OS is on $VOL. Plug this stick into an Apple Silicon Mac, open the stick and double-click"
+  echo "  Alice.app   (in the stick's mac folder), or run:  $VOL/alice"
+else
+  echo "Done. Terminal mode is on $VOL. Plug this stick into an Apple Silicon Mac and run:  $VOL/alice"
+fi
 echo "(the language core is read from the stick's boot partition; Alice's memory and skills stay as they were.)"

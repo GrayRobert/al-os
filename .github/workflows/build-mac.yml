@@ -51,9 +51,13 @@ jobs:
           name: reader-snapshot-${{ matrix.os }}
           path: build/reader-snapshot.png
           if-no-files-found: ignore
-      - name: pack for release
-        run: sh mac/pack.sh build/alice-mac --version "${GITHUB_REF_NAME}"
+      - name: pack for release (terminal pack, and the window pack with Alice.app)
+        run: |
+          sh mac/pack.sh build/alice-mac --version "${GITHUB_REF_NAME}"
+          sh mac/pack-window.sh build/alice-mac --version "${GITHUB_REF_NAME}"
       - uses: actions/upload-artifact@v4
         with:
           name: alice-mac-${{ matrix.os }}
-          path: build/alice-mac.tar.gz
+          path: |
+            build/alice-mac.tar.gz
+            build/alice-mac-window.tar.gz
